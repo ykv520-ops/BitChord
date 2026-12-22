@@ -67,12 +67,16 @@ abstract class MediaWidget : AppWidgetProvider() {
 
     /** A widget that has been dragged off the home screen has no last cover. */
     override fun onDeleted(context: Context, ids: IntArray) {
-        for (id in ids) lastArt.remove(id)
+        for (id in ids) {
+            lastArt.remove(id)
+            renderSeq.remove(id)
+        }
     }
 
     override fun onDisabled(context: Context) {
         MediaWidgetArt.clear()
         lastArt.clear()
+        renderSeq.clear()
     }
 
     /**
@@ -176,7 +180,10 @@ abstract class MediaWidget : AppWidgetProvider() {
                 // showing, which is the same thing they would keep if their
                 // render had timed out.
                 if (budget <= 0L) return
-                withTimeoutOrNull(budget) { render(context, manager, id, snapshot, key, fallbackWidthDp) }
+                // Claims this instance for this render; a later render takes it
+                // over and this one's pushes are then dropped. See push.
+                val seq = renderSeq.merge(id, 1, Int::plus) ?: 1
+                withTimeoutOrNull(budget) { render(context, manager, id, seq, snapshot, key, fallbackWidthDp) }
             }
         }
 
@@ -184,6 +191,7 @@ abstract class MediaWidget : AppWidgetProvider() {
             context: Context,
             manager: AppWidgetManager,
             id: Int,
+            seq: Int,
             snapshot: MediaWidgetSnapshot,
             key: String,
             fallbackWidthDp: Int,
@@ -205,7 +213,7 @@ abstract class MediaWidget : AppWidgetProvider() {
                 // the old cover for the fraction of a second the new one takes is
                 // the smaller wrong: it is briefly the wrong picture rather than
                 // durably no picture.
-                manager.push(id, views(context, snapshot, size, lastArt[id]))
+                manager.push(id, seq, views(context, snapshot, size, lastArt[id]))
             }
             val art = cached ?: MediaWidgetArt.render(
                 context = context,
@@ -217,7 +225,7 @@ abstract class MediaWidget : AppWidgetProvider() {
                 cornerRadiusPx = size.cornerRadiusPx,
             )
             lastArt[id] = art
-            manager.push(id, views(context, snapshot, size, art))
+            manager.push(id, seq, views(context, snapshot, size, art))
         }
 
         // ---- views ----
@@ -338,8 +346,14 @@ abstract class MediaWidget : AppWidgetProvider() {
          * A host that has gone away, or one that rejects the bitmap, is not worth
          * taking the process down for — and this runs from a broadcast, where an
          * escaping exception is a crash.
+         *
+         * [seq] is the render that produced [views]. Artwork can take seconds to
+         * fetch, so a render started before a tap can land after it and put the
+         * old play/pause glyph back; dropping any push whose render has since
+         * been superseded is what keeps the last tap on screen.
          */
-        private fun AppWidgetManager.push(id: Int, views: RemoteViews) {
+        private fun AppWidgetManager.push(id: Int, seq: Int, views: RemoteViews) {
+            if (renderSeq[id] != seq) return
             runCatching { updateAppWidget(id, views) }
         }
 
@@ -450,6 +464,9 @@ abstract class MediaWidget : AppWidgetProvider() {
          * is on screen, and dropped when the widget is.
          */
         private val lastArt = ConcurrentHashMap<Int, Bitmap>()
+
+        /** The latest render claimed for each instance. @see push */
+        private val renderSeq = ConcurrentHashMap<Int, Int>()
 
         private const val MAX_BITMAP_PX = 1_200f
 

@@ -13,8 +13,9 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
-import com.music.bitchord.data.settings.AppSettings
+import com.music.bitchord.playback.ACTION_CYCLE_REPEAT
 import com.music.bitchord.playback.ACTION_TOGGLE_FAVORITE
+import com.music.bitchord.playback.ACTION_TOGGLE_PLAYBACK
 import com.music.bitchord.playback.ACTION_TOGGLE_SHUFFLE
 import com.music.bitchord.playback.PlaybackService
 import java.util.concurrent.atomic.AtomicBoolean
@@ -79,15 +80,20 @@ class MediaWidgetActions : BroadcastReceiver() {
         // No live or restored queue means the buttons have nothing to control.
         if (mediaItemCount == 0) return
         when (action) {
-            ACTION_TOGGLE -> if (playWhenReady) {
-                pause()
-            } else {
-                // Sitting at the end of the queue, play() alone would set
-                // playWhenReady on a player with nowhere left to go.
-                if (playbackState == Player.STATE_ENDED) seekTo(0L)
-                prepareIfIdle()
-                play()
-            }
+            // Play/Pause and Repeat are decided by the service, not here.
+            //
+            // A controller built for a tap answers `playWhenReady` and
+            // `repeatMode` from the state it has heard by the time it connects,
+            // and in the moment between connecting and the session's first state
+            // it still reports the defaults — so a tap could be read a step
+            // behind: Repeat took two taps to reach one and then one to leave it,
+            // and Play/Pause could come out a no-op that left the glyph where it
+            // was. The service holds the live session, so the decision is made
+            // there and the state it changes republishes the widget.
+            ACTION_TOGGLE -> sendCustomCommand(
+                SessionCommand(ACTION_TOGGLE_PLAYBACK, Bundle.EMPTY),
+                Bundle.EMPTY,
+            )
             // Skipping does not start anything that wasn't already started —
             // skipping while paused leaves you paused, here as everywhere else.
             // The prepare is so the new track actually loads, and so the session
@@ -112,20 +118,13 @@ class MediaWidgetActions : BroadcastReceiver() {
                 SessionCommand(ACTION_TOGGLE_SHUFFLE, Bundle.EMPTY),
                 Bundle.EMPTY,
             )
-            // Repeat needs no session command: setRepeatMode is one of the
-            // player commands a controller may send itself, and the service
-            // watches the mode and republishes the widget when it lands. The
-            // cycle matches the phone's own Repeat button — off → all → one —
-            // and is persisted the same way, so it survives a restart.
-            ACTION_REPEAT -> {
-                val next = when (repeatMode) {
-                    Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
-                    Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
-                    else -> Player.REPEAT_MODE_OFF
-                }
-                AppSettings.setRepeatMode(next)
-                repeatMode = next
-            }
+            // The service cycles the mode — off → all → one → off, the phone's
+            // own order — and persists it, so the widget never reads a repeat
+            // mode it might be a step behind on. See the ACTION_TOGGLE note.
+            ACTION_REPEAT -> sendCustomCommand(
+                SessionCommand(ACTION_CYCLE_REPEAT, Bundle.EMPTY),
+                Bundle.EMPTY,
+            )
             // A tap on a queue row. The index is the player's own, taken from
             // the snapshot the row was drawn from, so it lands on the item the
             // row named. Starts playing rather than merely cueing, which is

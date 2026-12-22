@@ -57,12 +57,16 @@ class MediaWidgetQueue : AppWidgetProvider() {
     }
 
     override fun onDeleted(context: Context, ids: IntArray) {
-        for (id in ids) lastCard.remove(id)
+        for (id in ids) {
+            lastCard.remove(id)
+            renderSeq.remove(id)
+        }
     }
 
     override fun onDisabled(context: Context) {
         lastArt = null
         lastCard.clear()
+        renderSeq.clear()
     }
 
     private fun renderAsync(context: Context, ids: IntArray) {
@@ -101,6 +105,11 @@ class MediaWidgetQueue : AppWidgetProvider() {
             val artRadiusPx = resources.getDimension(R.dimen.widget_queue_art_radius)
             val cardRadiusPx = resources.getDimension(R.dimen.widget_queue_radius)
             for (id in ids) {
+                // Claims this instance for this render. A render started later
+                // takes the id over, and any push this one makes afterwards —
+                // the cover fetch can run for seconds — is dropped rather than
+                // landing last with the snapshot it began on. See push.
+                val seq = renderSeq.merge(id, 1, Int::plus) ?: 1
                 val size = cardSize(context, manager, id)
                 val cachedArt = key?.let { MediaWidgetArt.peekSquare(it, artPx, artRadiusPx) }
                 val cachedCard = key?.let { MediaWidgetArt.peekCard(it, size.widthPx, size.heightPx) }
@@ -109,6 +118,7 @@ class MediaWidgetQueue : AppWidgetProvider() {
                 // MediaWidget.render.
                 manager.push(
                     id,
+                    seq,
                     views(context, snapshot, id, cachedArt ?: lastArt, cachedCard ?: lastCard[id]),
                 )
                 // The list is a separate view tree the factory rebuilds, and it
@@ -141,7 +151,7 @@ class MediaWidgetQueue : AppWidgetProvider() {
                 // removed rather than stored — which is what makes the next
                 // push fall back to the layout's flat panel.
                 if (card != null) lastCard[id] = card else lastCard.remove(id)
-                manager.push(id, views(context, snapshot, id, art, card))
+                manager.push(id, seq, views(context, snapshot, id, art, card))
             }
         }
 
@@ -360,7 +370,17 @@ class MediaWidgetQueue : AppWidgetProvider() {
             )
         }
 
-        private fun AppWidgetManager.push(id: Int, views: RemoteViews) {
+        /**
+         * Applies [views] unless a render that began later has since claimed
+         * this instance, in which case this push is stale and dropped.
+         *
+         * The cover fetch can take seconds. Without this, a render started
+         * before a play or pause landed after the one that followed it and put
+         * the transport back to the state it had been drawn with — the button
+         * showing the state before the tap, not after.
+         */
+        private fun AppWidgetManager.push(id: Int, seq: Int, views: RemoteViews) {
+            if (renderSeq[id] != seq) return
             runCatching { updateAppWidget(id, views) }
         }
 
@@ -381,6 +401,12 @@ class MediaWidgetQueue : AppWidgetProvider() {
 
         /** The card backdrop each instance currently shows. @see render */
         private val lastCard = ConcurrentHashMap<Int, Bitmap>()
+
+        /**
+         * The latest render claimed for each instance, so a push from an older
+         * one can tell it has been superseded. @see push
+         */
+        private val renderSeq = ConcurrentHashMap<Int, Int>()
 
         /**
          * Four cells by the launcher's 70n − 30 arithmetic, for a host that

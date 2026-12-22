@@ -246,6 +246,12 @@ const val ACTION_TOGGLE_FAVORITE = "com.music.bitchord.action.TOGGLE_FAVORITE"
 /** Session command used by the media notification's and the 4×1 widget's Shuffle button. */
 const val ACTION_TOGGLE_SHUFFLE = "com.music.bitchord.action.TOGGLE_SHUFFLE"
 
+/** The queue widget's Repeat button. The service owns the off → all → one cycle. */
+const val ACTION_CYCLE_REPEAT = "com.music.bitchord.action.CYCLE_REPEAT"
+
+/** The widget's Play/Pause button, so the service decides it from its own live state. */
+const val ACTION_TOGGLE_PLAYBACK = "com.music.bitchord.action.TOGGLE_PLAYBACK"
+
 /** Session actions exposed to Android Auto for the track that is playing. */
 const val ACTION_START_STATION = "com.music.bitchord.action.START_STATION"
 /** The car's Listen Together controls: start a party here, or leave the one this phone is in. */
@@ -1104,6 +1110,8 @@ class PlaybackService : MediaLibraryService() {
     private val favoriteCommand = SessionCommand(ACTION_TOGGLE_FAVORITE, Bundle.EMPTY)
     private val autoplayCommand = SessionCommand(ACTION_TOGGLE_AUTOPLAY, Bundle.EMPTY)
     private val shuffleCommand = SessionCommand(ACTION_TOGGLE_SHUFFLE, Bundle.EMPTY)
+    private val cycleRepeatCommand = SessionCommand(ACTION_CYCLE_REPEAT, Bundle.EMPTY)
+    private val togglePlaybackCommand = SessionCommand(ACTION_TOGGLE_PLAYBACK, Bundle.EMPTY)
     private val startStationCommand = SessionCommand(ACTION_START_STATION, Bundle.EMPTY)
     private val partyStartCommand = SessionCommand(ACTION_PARTY_START, Bundle.EMPTY)
     private val partyLeaveCommand = SessionCommand(ACTION_PARTY_LEAVE, Bundle.EMPTY)
@@ -3900,6 +3908,53 @@ class PlaybackService : MediaLibraryService() {
         if (ListenTogether.state.value.inParty) QueueShuffle.clearCanonicalContext()
         player?.let(QueueShuffle::toggle)
         refreshCustomLayouts()
+    }
+
+    /**
+     * The queue widget's Repeat button.
+     *
+     * Cycled from the session's own mode, not from a controller built for the
+     * tap. A controller answers `repeatMode` from the state it has heard by the
+     * time it connects, and in the moment between connecting and the session's
+     * first state it still reports the default OFF — so the cycle arrived a step
+     * behind: it took two taps to reach one, and a single tap then left it back
+     * at all. The session owns the mode, so the cycle is decided here and set on
+     * the session's player, which republishes the widget through
+     * [onRepeatModeChanged]. The order is the phone's own: off → all → one → off.
+     */
+    private fun cycleRepeatFromWidget() {
+        val session = mediaSession ?: return
+        val next = when (session.player.repeatMode) {
+            Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+            Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+            else -> Player.REPEAT_MODE_OFF
+        }
+        // Persisted the same way the phone's own Repeat button does, so it
+        // survives a restart.
+        AppSettings.setRepeatMode(next)
+        session.player.repeatMode = next
+    }
+
+    /**
+     * The widget's Play/Pause button, decided from the session's live state for
+     * the same reason as [cycleRepeatFromWidget]: a controller built for the tap
+     * cannot be trusted to have the current `playWhenReady` yet, and a wrong
+     * read makes the tap a no-op — which leaves the button showing the state it
+     * was tapped from.
+     */
+    private fun togglePlaybackFromWidget() {
+        val session = mediaSession ?: return
+        val p = session.player
+        if (p.mediaItemCount == 0) return
+        if (p.playWhenReady) {
+            p.pause()
+        } else {
+            // Sitting at the end of the queue, play() alone would set
+            // playWhenReady on a player with nowhere left to go.
+            if (p.playbackState == Player.STATE_ENDED) p.seekTo(0L)
+            if (p.playbackState == Player.STATE_IDLE) p.prepare()
+            p.play()
+        }
     }
 
     /**
@@ -10352,6 +10407,8 @@ class PlaybackService : MediaLibraryService() {
                 .add(clearBoundedContextCommand)
                 .add(autoplayCommand)
                 .add(shuffleCommand)
+                .add(cycleRepeatCommand)
+                .add(togglePlaybackCommand)
                 .add(startStationCommand)
                 .add(partyStartCommand)
                 .add(partyLeaveCommand)
@@ -10426,6 +10483,8 @@ class PlaybackService : MediaLibraryService() {
                 ACTION_CLEAR_BOUNDED_CONTEXT -> clearBoundedContext()
                 ACTION_TOGGLE_AUTOPLAY -> toggleAutoplayFromNotification()
                 ACTION_TOGGLE_SHUFFLE -> toggleShuffleFromSession()
+                ACTION_CYCLE_REPEAT -> cycleRepeatFromWidget()
+                ACTION_TOGGLE_PLAYBACK -> togglePlaybackFromWidget()
                 ACTION_START_STATION -> startStationFromSession()
                 ACTION_PARTY_START -> startPartyFromCar()
                 ACTION_PARTY_LEAVE -> leavePartyFromCar()

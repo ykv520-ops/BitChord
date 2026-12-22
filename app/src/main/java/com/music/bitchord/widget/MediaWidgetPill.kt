@@ -49,7 +49,16 @@ class MediaWidgetPill : AppWidgetProvider() {
     }
 
     override fun onDeleted(context: Context, ids: IntArray) {
-        for (id in ids) lastBody.remove(id)
+        for (id in ids) {
+            lastBody.remove(id)
+            renderSeq.remove(id)
+        }
+    }
+
+    override fun onDisabled(context: Context) {
+        lastDisc = null
+        lastBody.clear()
+        renderSeq.clear()
     }
 
     private fun renderAsync(context: Context, ids: IntArray) {
@@ -93,13 +102,16 @@ class MediaWidgetPill : AppWidgetProvider() {
             val discPx = resources.getDimensionPixelSize(R.dimen.widget_pill_art)
             val heightPx = resources.getDimensionPixelSize(R.dimen.widget_pill_height)
             for (id in ids) {
+                // Claims this instance for this render; see push for why an
+                // older render must not land after a newer one.
+                val seq = renderSeq.merge(id, 1, Int::plus) ?: 1
                 val widthPx = widthPx(context, manager, id)
                 val cachedDisc = key?.let { MediaWidgetArt.peekCircle(it, discPx) }
                 val cachedBody = key?.let { MediaWidgetArt.peekPill(it, widthPx, heightPx) }
                 if (cachedDisc == null || cachedBody == null) {
                     // With what this widget last drew, not with nothing: a
                     // RemoteViews replaces the whole tree. See MediaWidget.render.
-                    manager.push(id, views(context, snapshot, cachedDisc ?: lastDisc, cachedBody ?: lastBody[id]))
+                    manager.push(id, seq, views(context, snapshot, cachedDisc ?: lastDisc, cachedBody ?: lastBody[id]))
                 }
                 val drawn = withTimeoutOrNull(RENDER_TIMEOUT_MS) {
                     val disc = cachedDisc ?: key?.let {
@@ -112,7 +124,7 @@ class MediaWidgetPill : AppWidgetProvider() {
                 // placeholder disc rather than the previous track's picture.
                 lastDisc = disc
                 lastBody[id] = body
-                manager.push(id, views(context, snapshot, disc, body))
+                manager.push(id, seq, views(context, snapshot, disc, body))
             }
         }
 
@@ -230,7 +242,14 @@ class MediaWidgetPill : AppWidgetProvider() {
             )
         }
 
-        private fun AppWidgetManager.push(id: Int, views: RemoteViews) {
+        /**
+         * Applies [views] unless a render that began later has since claimed
+         * this instance, in which case this push is stale and dropped. See
+         * [MediaWidgetQueue] for why: a slow cover fetch must not land after a
+         * newer render and put the transport back to the state before a tap.
+         */
+        private fun AppWidgetManager.push(id: Int, seq: Int, views: RemoteViews) {
+            if (renderSeq[id] != seq) return
             runCatching { updateAppWidget(id, views) }
         }
 
@@ -250,6 +269,9 @@ class MediaWidgetPill : AppWidgetProvider() {
 
         /** The body each instance currently shows. @see render */
         private val lastBody = ConcurrentHashMap<Int, Bitmap>()
+
+        /** The latest render claimed for each instance. @see push */
+        private val renderSeq = ConcurrentHashMap<Int, Int>()
 
         /** Four cells by the launcher's 70n − 30 arithmetic, for a host that hasn't said. */
         private const val FALLBACK_WIDTH_DP = 250
