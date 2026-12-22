@@ -3924,7 +3924,10 @@ class PlaybackService : MediaLibraryService() {
      */
     private fun cycleRepeatFromWidget() {
         val session = mediaSession ?: return
-        val next = when (session.player.repeatMode) {
+        // The facade's repeatMode is a cached snapshot (see publishWidgetState);
+        // read the live delegate for the mode being cycled from.
+        val live = (session.player as? StableSessionPlayer)?.current ?: session.player
+        val next = when (live.repeatMode) {
             Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
             Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
             else -> Player.REPEAT_MODE_OFF
@@ -3944,15 +3947,19 @@ class PlaybackService : MediaLibraryService() {
      */
     private fun togglePlaybackFromWidget() {
         val session = mediaSession ?: return
+        // Drive through the facade (so its play/pause and prepare/seek handling
+        // runs), but decide from the live delegate: the facade's playWhenReady
+        // and playbackState are the cached snapshot publishWidgetState describes.
         val p = session.player
-        if (p.mediaItemCount == 0) return
-        if (p.playWhenReady) {
+        val live = (p as? StableSessionPlayer)?.current ?: p
+        if (live.mediaItemCount == 0) return
+        if (live.playWhenReady) {
             p.pause()
         } else {
             // Sitting at the end of the queue, play() alone would set
             // playWhenReady on a player with nowhere left to go.
-            if (p.playbackState == Player.STATE_ENDED) p.seekTo(0L)
-            if (p.playbackState == Player.STATE_IDLE) p.prepare()
+            if (live.playbackState == Player.STATE_ENDED) p.seekTo(0L)
+            if (live.playbackState == Player.STATE_IDLE) p.prepare()
             p.play()
         }
     }
@@ -7611,7 +7618,23 @@ class PlaybackService : MediaLibraryService() {
             ?: LikeState.overrides.value[song.videoId]?.let { it == LikeStatus.LIKE }
             ?: MediaWidgetSnapshot.load(this).takeIf { it.mediaId == song.videoId }?.isLiked
             ?: false
-        val reported: Player = mediaSession?.player ?: exoPlayer
+        // Read through the session's *live* delegate, not the facade itself.
+        //
+        // StableSessionPlayer is a SimpleBasePlayer: playWhenReady and repeatMode
+        // are answered from the snapshot it cached the last time its own relay
+        // ran onEvents — and that relay is registered on the player *after* this
+        // service's playbackListener (the listener added when the deck was built,
+        // before the facade wrapped it). So a publish made from inside one of
+        // those playbackListener callbacks — onPlayWhenReadyChanged,
+        // onIsPlayingChanged, onRepeatModeChanged — read the value from before
+        // the change: a tap on pause saved "playing", the play glyph then flipped
+        // on the next tap, and Repeat's disc lagged a tap behind. Its `current`
+        // is the live delegate, the same player the facade would project, just
+        // read now; SessionPlayer answers for Cast or the watch itself, so the
+        // speaker is still the one asked.
+        val sessionPlayer = mediaSession?.player
+        val reported: Player =
+            (sessionPlayer as? StableSessionPlayer)?.current ?: sessionPlayer ?: exoPlayer
         // A window of the queue, so the snapshot stays a readable size however
         // long the queue is — a radio or a shuffled playlist runs to thousands.
         // When it is cut, the window is placed to contain the playing item, so
