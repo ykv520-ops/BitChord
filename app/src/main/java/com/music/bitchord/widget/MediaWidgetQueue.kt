@@ -114,6 +114,13 @@ class MediaWidgetQueue : AppWidgetProvider() {
                 val size = cardSize(context, manager, id)
                 val cachedArt = key?.let { MediaWidgetArt.peekSquare(it, artPx, artRadiusPx) }
                 val cachedCard = key?.let { MediaWidgetArt.peekCard(it, size.widthPx, size.heightPx) }
+                // The list is a separate view tree the factory rebuilds, and it
+                // is not redrawn by pushing this RemoteViews — the host has to
+                // be told its data moved. Told before the push, so the push is
+                // the last word on the list: it carries the scroll to the
+                // playing row, which a list that had just been reset to the top
+                // by the reload would otherwise undo.
+                runCatching { manager.notifyAppWidgetViewDataChanged(id, R.id.widget_queue_list) }
                 // The header first, with whichever of the two pictures is to
                 // hand, so a tap on play is answered before any fetch. See
                 // MediaWidget.render.
@@ -122,10 +129,6 @@ class MediaWidgetQueue : AppWidgetProvider() {
                     seq,
                     views(context, snapshot, id, cachedArt ?: lastArt, cachedCard ?: lastCard[id]),
                 )
-                // The list is a separate view tree the factory rebuilds, and it
-                // is not redrawn by pushing this RemoteViews — the host has to
-                // be told its data moved.
-                runCatching { manager.notifyAppWidgetViewDataChanged(id, R.id.widget_queue_list) }
                 if (cachedArt != null && cachedCard != null) continue
                 // No cover at all means both pictures are null and the layout's
                 // own placeholder is the answer — and the old ones must be
@@ -208,6 +211,16 @@ class MediaWidgetQueue : AppWidgetProvider() {
                 R.id.widget_queue_empty,
                 context.getString(R.string.widget_queue_empty),
             )
+            // Scroll the list so the playing row is on screen. The list is the
+            // host's own AdapterView, filled by the factory, so the one lever
+            // here is its scrolling method. The snapshot can be a window onto a
+            // longer queue, so the row is counted from where that window opens;
+            // everything else — the songs already played included — stays in
+            // the list, merely scrolled out of the way. Must come after
+            // setRemoteAdapter, so the adapter is in place when the host scrolls.
+            val playingRow = (snapshot.queueCurrent - snapshot.queueStart)
+                .coerceIn(0, (snapshot.queue.size - 1).coerceAtLeast(0))
+            views.setInt(R.id.widget_queue_list, "setSelection", playingRow)
 
             views.setImageViewResource(
                 R.id.widget_toggle,
