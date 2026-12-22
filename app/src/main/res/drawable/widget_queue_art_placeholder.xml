@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The queue widget's cover when there is no picture yet: a rounded square, the
+  shape the bitmap itself is cut to. Same gradient as widget_pill_art_placeholder,
+  so the widgets agree on what "no cover" looks like.
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <corners android:radius="@dimen/widget_queue_art_radius" />
+    <gradient
+        android:angle="270"
+        android:centerColor="#FF1B2130"
+        android:centerY="0.45"
+        android:endColor="#FF07090E"
+        android:startColor="#FF2E3446"
+        android:type="linear" />
+</shape>

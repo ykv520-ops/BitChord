@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Picker artwork for the queue widget, on hosts older than API 31: a now-playing
-  card with a cover and a transport, over a card of coming-up rows. Drawn as
-  bars and glyphs rather than real text, the same way the other previews are.
+  Picker artwork for the queue widget, on hosts older than API 31: one card
+  holding the track playing now, its transport, and the list of what comes next.
+  Drawn as bars and glyphs rather than real text, the same way the other
+  previews are.
 -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="250dp"
@@ -10,26 +11,67 @@
     android:viewportWidth="250"
     android:viewportHeight="180">
 
-    <!-- "Now playing" card. -->
+    <!-- The card, and the list panel inset into it. -->
     <path
         android:fillColor="#E6141619"
-        android:pathData="M20,2L230,2A18,18 0 0 1,248 20L248,58A18,18 0 0 1,230 76L20,76A18,18 0 0 1,2 58L2,20A18,18 0 0 1,20 2Z" />
+        android:pathData="M22,2L228,2A20,20 0 0 1,248 22L248,158A20,20 0 0 1,228 178L22,178A20,20 0 0 1,2 158L2,22A20,20 0 0 1,22 2Z" />
+    <path
+        android:fillColor="#1FFFFFFF"
+        android:pathData="M22,92L228,92A12,12 0 0 1,240 104L240,160A12,12 0 0 1,228 172L22,172A12,12 0 0 1,10 160L10,104A12,12 0 0 1,22 92Z" />
+
+    <!-- The header: the cover, the title, the artist. -->
     <path
         android:fillColor="#FF2E3446"
-        android:pathData="M38,18A20,20 0 1 1,38 58A20,20 0 1 1,38 18Z" />
+        android:pathData="M26,14L46,14A12,12 0 0 1,58 26L58,46A12,12 0 0 1,46 58L26,58A12,12 0 0 1,14 46L14,26A12,12 0 0 1,26 14Z" />
     <path
-        android:pathData="M72,24L164,24"
+        android:pathData="M72,26L176,26"
         android:strokeColor="#FFFFFFFF"
         android:strokeLineCap="round"
         android:strokeWidth="6" />
     <path
-        android:pathData="M72,40L138,40"
+        android:pathData="M72,42L140,42"
         android:strokeColor="#99FFFFFF"
         android:strokeLineCap="round"
         android:strokeWidth="5" />
 
-    <!-- Previous, play, next. -->
-    <group android:translateX="90" android:translateY="52" android:scaleX="0.7" android:scaleY="0.7">
+    <!-- Shuffle. -->
+    <group
+        android:scaleX="0.8"
+        android:scaleY="0.8"
+        android:translateX="55.4"
+        android:translateY="58.4">
+        <path
+            android:pathData="M4,7.5L9.5,7.5L14.5,16.5L20,16.5"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeWidth="2.2" />
+        <path
+            android:pathData="M4,16.5L9.5,16.5L14.5,7.5L20,7.5"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeWidth="2.2" />
+        <path
+            android:pathData="M17.4,4.9L20,7.5L17.4,10.1"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeWidth="2.2" />
+        <path
+            android:pathData="M17.4,13.9L20,16.5L17.4,19.1"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeWidth="2.2" />
+    </group>
+
+    <!-- Previous. -->
+    <group
+        android:scaleX="0.8"
+        android:scaleY="0.8"
+        android:translateX="85.4"
+        android:translateY="58.4">
         <path
             android:pathData="M7,7.8L7,16.2"
             android:strokeColor="#FFFFFFFF"
@@ -43,7 +85,13 @@
             android:strokeLineJoin="round"
             android:strokeWidth="2.2" />
     </group>
-    <group android:translateX="118" android:translateY="52" android:scaleX="0.7" android:scaleY="0.7">
+
+    <!-- Play. -->
+    <group
+        android:scaleX="0.8"
+        android:scaleY="0.8"
+        android:translateX="115.4"
+        android:translateY="58.4">
         <path
             android:fillColor="#FFFFFFFF"
             android:pathData="M8.4,6.4L8.4,17.6L17.6,12Z"
@@ -52,7 +100,13 @@
             android:strokeLineJoin="round"
             android:strokeWidth="2.4" />
     </group>
-    <group android:translateX="146" android:translateY="52" android:scaleX="0.7" android:scaleY="0.7">
+
+    <!-- Next. -->
+    <group
+        android:scaleX="0.8"
+        android:scaleY="0.8"
+        android:translateX="145.4"
+        android:translateY="58.4">
         <path
             android:fillColor="#FFFFFFFF"
             android:pathData="M7.6,8L7.6,16L13.2,12Z"
@@ -67,56 +121,74 @@
             android:strokeWidth="2.2" />
     </group>
 
-    <!-- Queue card. -->
+    <!-- Repeat. -->
+    <group
+        android:scaleX="0.8"
+        android:scaleY="0.8"
+        android:translateX="175.4"
+        android:translateY="58.4">
+        <path
+            android:pathData="M4.5,11.2C4.5,9.4 5.9,8 7.7,8L19.5,8"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeWidth="2.2" />
+        <path
+            android:pathData="M17.3,5.8L19.5,8L17.3,10.2"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeWidth="2.2" />
+        <path
+            android:pathData="M19.5,12.8C19.5,14.6 18.1,16 16.3,16L4.5,16"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeWidth="2.2" />
+        <path
+            android:pathData="M6.7,13.8L4.5,16L6.7,18.2"
+            android:strokeColor="#FFFFFFFF"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeWidth="2.2" />
+    </group>
+
+    <!-- The list heading. -->
     <path
-        android:fillColor="#E6141619"
-        android:pathData="M20,86L230,86A18,18 0 0 1,248 104L248,160A18,18 0 0 1,230 178L20,178A18,18 0 0 1,2 160L2,104A18,18 0 0 1,20 86Z" />
-    <path
-        android:pathData="M14,100L62,100"
+        android:pathData="M22,102L74,102"
         android:strokeColor="#80FFFFFF"
         android:strokeLineCap="round"
         android:strokeWidth="4" />
 
-    <!-- The playing row: a play mark, its title, and nothing at the end. -->
+    <!-- The playing row: a play mark, its title in the accent, and its artist. -->
     <path
         android:fillColor="#FFFA233B"
-        android:pathData="M22,112L32,118L22,124Z" />
+        android:pathData="M22,110L32,116L22,122Z" />
     <path
-        android:pathData="M40,112L128,112"
+        android:pathData="M40,116L112,116"
         android:strokeColor="#FFFA233B"
         android:strokeLineCap="round"
         android:strokeWidth="5" />
     <path
-        android:pathData="M40,124L92,124"
+        android:pathData="M40,128L84,128"
         android:strokeColor="#80FB5C74"
         android:strokeLineCap="round"
         android:strokeWidth="4" />
 
-    <!-- Two more rows below, plain. -->
+    <!-- The next row up: a bare title and artist, with its length at the end. -->
     <path
-        android:pathData="M22,138L22,144"
-        android:strokeColor="#99FFFFFF"
-        android:strokeLineCap="round"
-        android:strokeWidth="4" />
-    <path
-        android:pathData="M44,140L120,140"
+        android:pathData="M40,144L124,144"
         android:strokeColor="#FFFFFFFF"
         android:strokeLineCap="round"
         android:strokeWidth="5" />
     <path
-        android:pathData="M44,152L88,152"
+        android:pathData="M40,156L88,156"
         android:strokeColor="#80FFFFFF"
         android:strokeLineCap="round"
         android:strokeWidth="4" />
     <path
-        android:pathData="M206,146L222,146"
+        android:pathData="M206,150L228,150"
         android:strokeColor="#80FFFFFF"
         android:strokeLineCap="round"
         android:strokeWidth="4" />
-
-    <path
-        android:pathData="M44,168L136,168"
-        android:strokeColor="#FFFFFFFF"
-        android:strokeLineCap="round"
-        android:strokeWidth="5" />
 </vector>

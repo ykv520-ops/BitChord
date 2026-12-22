@@ -1,193 +1,244 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  The queue widget: the track playing now, its transport, and the list of what
-  comes next.
+  The queue widget: one card holding the track playing now, its transport, and
+  the list of what comes next.
 
-  Two panels on a transparent root, the way the app's own queue sits under the
-  player: a "now playing" card pinned at the top, and below it the queue, which
-  takes whatever height is left and scrolls. The root is transparent and not
-  clickable, so a tap in the gutter between the panels falls through to the home
-  screen; widget_now is what opens the app.
+  A single card rather than the two panels it used to be — the app's own queue
+  sits the transport over the list, and the Samsung-style widget this follows
+  reads the same way. The cover, the title and the transport sit at the top; the
+  list fills the rest and scrolls, on an inset panel a shade lighter than the
+  card so the two parts are legible as one block rather than two.
 
-  The list is a collection fit for a RemoteViews, so the host fills it from
-  MediaWidgetQueueService — the layout only says where it goes. Its empty view
-  is a sibling inside the same frame, which is where a ListView looks for the
-  view to show when it has no rows.
+  The card's background is widget_queue_panel — a dark translucent shape — but
+  widget_queue_bg is drawn over it with the cover blurred to colour at the card's
+  own size, so a track with artwork tints the whole card and one without falls
+  back to the flat panel. See MediaWidgetArt.card.
+
+  The root is transparent and not clickable, so a tap in the gutter round the
+  card falls through to the home screen; the header (art and title) is widget_now,
+  which opens the app. The transport buttons carry their own PendingIntents, and
+  the list its rows through the template set on widget_queue_list.
 -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:padding="10dp">
+    android:padding="@dimen/widget_queue_padding">
 
-    <LinearLayout
-        android:id="@+id/widget_now"
+    <FrameLayout
+        android:id="@+id/widget_queue_card"
         android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:background="@drawable/widget_queue_panel"
-        android:orientation="vertical"
-        android:paddingLeft="12dp"
-        android:paddingTop="10dp"
-        android:paddingRight="12dp"
-        android:paddingBottom="8dp">
+        android:layout_height="match_parent"
+        android:background="@drawable/widget_queue_panel">
+
+        <!-- Drawn over the panel above only once there is a cover to tint it with. -->
+        <ImageView
+            android:id="@+id/widget_queue_bg"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:importantForAccessibility="no"
+            android:scaleType="fitXY" />
 
         <LinearLayout
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
+            android:layout_height="match_parent"
+            android:orientation="vertical"
+            android:paddingLeft="12dp"
+            android:paddingTop="10dp"
+            android:paddingRight="12dp"
+            android:paddingBottom="8dp">
+
+            <!-- The header, and the tap that opens the app. -->
+            <LinearLayout
+                android:id="@+id/widget_now"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <!--
+                  The bitmap arrives already cut to a rounded square — see
+                  MediaWidgetArt.square. The shape behind is only what shows
+                  before it does.
+                -->
+                <ImageView
+                    android:id="@+id/widget_art"
+                    android:layout_width="@dimen/widget_queue_art"
+                    android:layout_height="@dimen/widget_queue_art"
+                    android:background="@drawable/widget_queue_art_placeholder"
+                    android:contentDescription="@string/widget_artwork"
+                    android:scaleType="fitXY" />
+
+                <LinearLayout
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_marginLeft="12dp"
+                    android:layout_weight="1"
+                    android:orientation="vertical">
+
+                    <TextView
+                        android:id="@+id/widget_title"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:ellipsize="end"
+                        android:fontFamily="@font/sf_pro_display_semibold"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:textColor="#FFFFFFFF"
+                        android:textSize="16sp" />
+
+                    <TextView
+                        android:id="@+id/widget_artist"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="2dp"
+                        android:ellipsize="end"
+                        android:fontFamily="@font/sf_pro_display_regular"
+                        android:includeFontPadding="false"
+                        android:maxLines="1"
+                        android:textColor="#B3FFFFFF"
+                        android:textSize="13sp" />
+                </LinearLayout>
+            </LinearLayout>
 
             <!--
-              The bitmap arrives already cut to a circle — see MediaWidgetQueue.
-              The oval background is only what shows before it does.
+              Shuffle / previous / play / next / repeat, spread by equal spacers
+              so play lands centred and the row runs the width of the card.
             -->
-            <ImageView
-                android:id="@+id/widget_art"
-                android:layout_width="@dimen/widget_queue_art"
-                android:layout_height="@dimen/widget_queue_art"
-                android:background="@drawable/widget_pill_art_placeholder"
-                android:contentDescription="@string/widget_artwork"
-                android:scaleType="fitXY" />
-
             <LinearLayout
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginLeft="10dp"
+                android:layout_width="match_parent"
+                android:layout_height="@dimen/widget_button_queue"
+                android:layout_marginTop="6dp"
+                android:gravity="center_vertical"
+                android:orientation="horizontal">
+
+                <FrameLayout
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1" />
+
+                <ImageView
+                    android:id="@+id/widget_shuffle"
+                    android:layout_width="@dimen/widget_button_queue"
+                    android:layout_height="@dimen/widget_button_queue"
+                    android:background="@drawable/widget_transport_button"
+                    android:contentDescription="@string/shuffle_off"
+                    android:padding="9dp"
+                    android:src="@drawable/ic_widget_shuffle" />
+
+                <FrameLayout
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1" />
+
+                <ImageView
+                    android:id="@+id/widget_previous"
+                    android:layout_width="@dimen/widget_button_queue"
+                    android:layout_height="@dimen/widget_button_queue"
+                    android:background="@drawable/widget_transport_button"
+                    android:contentDescription="@string/widget_previous"
+                    android:padding="7dp"
+                    android:src="@drawable/ic_widget_previous" />
+
+                <FrameLayout
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1" />
+
+                <ImageView
+                    android:id="@+id/widget_toggle"
+                    android:layout_width="@dimen/widget_button_queue"
+                    android:layout_height="@dimen/widget_button_queue"
+                    android:background="@drawable/widget_transport_button"
+                    android:contentDescription="@string/widget_play"
+                    android:padding="5dp"
+                    android:src="@drawable/ic_widget_play" />
+
+                <FrameLayout
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1" />
+
+                <ImageView
+                    android:id="@+id/widget_next"
+                    android:layout_width="@dimen/widget_button_queue"
+                    android:layout_height="@dimen/widget_button_queue"
+                    android:background="@drawable/widget_transport_button"
+                    android:contentDescription="@string/widget_next"
+                    android:padding="7dp"
+                    android:src="@drawable/ic_widget_next" />
+
+                <FrameLayout
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1" />
+
+                <ImageView
+                    android:id="@+id/widget_repeat"
+                    android:layout_width="@dimen/widget_button_queue"
+                    android:layout_height="@dimen/widget_button_queue"
+                    android:background="@drawable/widget_transport_button"
+                    android:contentDescription="@string/widget_repeat_off"
+                    android:padding="9dp"
+                    android:src="@drawable/ic_widget_repeat" />
+
+                <FrameLayout
+                    android:layout_width="0dp"
+                    android:layout_height="1dp"
+                    android:layout_weight="1" />
+            </LinearLayout>
+
+            <!--
+              The queue, on an inset panel. Takes whatever height is left and
+              scrolls. Its empty view is a sibling inside the same frame, which is
+              where a ListView looks for the view to show when it has no rows.
+            -->
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="0dp"
+                android:layout_marginTop="8dp"
                 android:layout_weight="1"
-                android:orientation="vertical">
+                android:background="@drawable/widget_queue_inner"
+                android:orientation="vertical"
+                android:paddingTop="6dp"
+                android:paddingBottom="6dp">
 
                 <TextView
-                    android:id="@+id/widget_title"
+                    android:id="@+id/widget_queue_label"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:ellipsize="end"
-                    android:fontFamily="@font/sf_pro_display_semibold"
+                    android:fontFamily="@font/sf_pro_display_medium"
                     android:includeFontPadding="false"
                     android:maxLines="1"
-                    android:textColor="#FFFFFFFF"
-                    android:textSize="16sp" />
+                    android:paddingLeft="12dp"
+                    android:paddingRight="12dp"
+                    android:paddingBottom="2dp"
+                    android:textColor="#99FFFFFF"
+                    android:textSize="12sp" />
 
-                <TextView
-                    android:id="@+id/widget_artist"
+                <FrameLayout
                     android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:ellipsize="end"
-                    android:fontFamily="@font/sf_pro_display_regular"
-                    android:includeFontPadding="false"
-                    android:maxLines="1"
-                    android:textColor="#B3FFFFFF"
-                    android:textSize="13sp" />
+                    android:layout_height="0dp"
+                    android:layout_weight="1">
+
+                    <ListView
+                        android:id="@+id/widget_queue_list"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:divider="@null"
+                        android:scrollbars="none" />
+
+                    <TextView
+                        android:id="@+id/widget_queue_empty"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:gravity="center"
+                        android:padding="12dp"
+                        android:textColor="#80FFFFFF"
+                        android:textSize="13sp" />
+                </FrameLayout>
             </LinearLayout>
         </LinearLayout>
-
-        <!--
-          Previous / play / next, spread by equal spacers the way the 4×1
-          widget's row is, so the play button lands centred rather than the
-          three sitting in the middle of a third of the width.
-        -->
-        <LinearLayout
-            android:layout_width="match_parent"
-            android:layout_height="@dimen/widget_button_queue"
-            android:layout_marginTop="6dp"
-            android:gravity="center_vertical"
-            android:orientation="horizontal">
-
-            <FrameLayout
-                android:layout_width="0dp"
-                android:layout_height="1dp"
-                android:layout_weight="1" />
-
-            <ImageView
-                android:id="@+id/widget_previous"
-                android:layout_width="@dimen/widget_button_queue"
-                android:layout_height="@dimen/widget_button_queue"
-                android:background="@drawable/widget_transport_button"
-                android:contentDescription="@string/widget_previous"
-                android:padding="7dp"
-                android:src="@drawable/ic_widget_previous" />
-
-            <FrameLayout
-                android:layout_width="0dp"
-                android:layout_height="1dp"
-                android:layout_weight="1" />
-
-            <ImageView
-                android:id="@+id/widget_toggle"
-                android:layout_width="@dimen/widget_button_queue"
-                android:layout_height="@dimen/widget_button_queue"
-                android:background="@drawable/widget_transport_button"
-                android:contentDescription="@string/widget_play"
-                android:padding="5dp"
-                android:src="@drawable/ic_widget_play" />
-
-            <FrameLayout
-                android:layout_width="0dp"
-                android:layout_height="1dp"
-                android:layout_weight="1" />
-
-            <ImageView
-                android:id="@+id/widget_next"
-                android:layout_width="@dimen/widget_button_queue"
-                android:layout_height="@dimen/widget_button_queue"
-                android:background="@drawable/widget_transport_button"
-                android:contentDescription="@string/widget_next"
-                android:padding="7dp"
-                android:src="@drawable/ic_widget_next" />
-
-            <FrameLayout
-                android:layout_width="0dp"
-                android:layout_height="1dp"
-                android:layout_weight="1" />
-        </LinearLayout>
-    </LinearLayout>
-
-    <LinearLayout
-        android:id="@+id/widget_queue_panel"
-        android:layout_width="match_parent"
-        android:layout_height="0dp"
-        android:layout_marginTop="8dp"
-        android:layout_weight="1"
-        android:background="@drawable/widget_queue_panel"
-        android:orientation="vertical"
-        android:paddingTop="8dp"
-        android:paddingBottom="6dp">
-
-        <TextView
-            android:id="@+id/widget_queue_label"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:fontFamily="@font/sf_pro_display_medium"
-            android:includeFontPadding="false"
-            android:maxLines="1"
-            android:paddingLeft="12dp"
-            android:paddingRight="12dp"
-            android:paddingBottom="2dp"
-            android:textColor="#99FFFFFF"
-            android:textSize="12sp" />
-
-        <FrameLayout
-            android:layout_width="match_parent"
-            android:layout_height="0dp"
-            android:layout_weight="1">
-
-            <ListView
-                android:id="@+id/widget_queue_list"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:divider="#1FFFFFFF"
-                android:dividerHeight="1dp"
-                android:scrollbars="none" />
-
-            <TextView
-                android:id="@+id/widget_queue_empty"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:gravity="center"
-                android:padding="12dp"
-                android:textColor="#80FFFFFF"
-                android:textSize="13sp" />
-        </FrameLayout>
-    </LinearLayout>
+    </FrameLayout>
 </LinearLayout>

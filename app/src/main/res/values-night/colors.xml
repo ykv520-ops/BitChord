@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The queue widget's card at night. Dark mode on a phone usually means a dark
+  wallpaper, which a card that is mostly wallpaper can disappear into; a little
+  more opacity and a cooler black keep the white text and the inset list panel
+  reading against it. See the day values in values/colors.xml.
+-->
+<resources>
+    <color name="widget_card_panel">#CC0C0E13</color>
+    <color name="widget_card_inner">#17FFFFFF</color>
+</resources>

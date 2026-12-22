@@ -140,15 +140,25 @@ internal object MediaWidgetArt {
         key?.let { composites[cacheKey(it, widthPx, heightPx, bandPx)] }?.takeIf { !it.isRecycled }
 
     /**
-     * The cover cut to a [sizePx] circle, for the 4×1 widget.
+     * The cover cut to a rounded square of [sizePx], for the queue widget's
+     * header.
      *
-     * Cut here rather than by the host, because clipping a RemoteViews image to
-     * its outline only exists from API 31. Null when there is no picture to
-     * draw, so the layout's own placeholder disc shows instead. Shares the
-     * failure cool-off and the cache with [render], under a key of its own.
+     * [cornerRadiusPx] is what the layout's own placeholder is rounded by, so
+     * the bitmap and the shape behind it agree — see
+     * `@dimen/widget_queue_art_radius`. Cut here rather than by the host,
+     * because clipping a RemoteViews image to its outline only exists from
+     * API 31. Null when there is no picture to draw, so the layout's placeholder
+     * shows instead. Shares the failure cool-off and the cache with [render],
+     * under a key of its own.
      */
-    suspend fun circle(context: Context, artworkUrl: String?, sizePx: Int, key: String): Bitmap? {
-        peekCircle(key, sizePx)?.let { return it }
+    suspend fun square(
+        context: Context,
+        artworkUrl: String?,
+        sizePx: Int,
+        cornerRadiusPx: Float,
+        key: String,
+    ): Bitmap? {
+        peekSquare(key, sizePx, cornerRadiusPx)?.let { return it }
         if (isCoolingOff(key)) return null
         val cover = loadArtwork(context, artworkUrl, sizePx)
         if (cover == null) {
@@ -157,33 +167,123 @@ internal object MediaWidgetArt {
         }
         val square = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
         Canvas(square).fillCentreCropped(cover)
-        val round = square.withRoundedCorners(sizePx / 2f)
+        val rounded = square.withRoundedCorners(cornerRadiusPx)
         square.recycle()
-        composites.put(circleKey(key, sizePx), round)
-        return round
+        composites.put(squareKey(key, sizePx, cornerRadiusPx), rounded)
+        return rounded
     }
 
-    /** [circle]'s result if it has already been drawn. @see peek */
-    fun peekCircle(key: String, sizePx: Int): Bitmap? =
-        composites[circleKey(key, sizePx)]?.takeIf { !it.isRecycled }
+    /** [square]'s result if it has already been drawn. @see peek */
+    fun peekSquare(key: String, sizePx: Int, cornerRadiusPx: Float): Bitmap? =
+        composites[squareKey(key, sizePx, cornerRadiusPx)]?.takeIf { !it.isRecycled }
 
-    private fun circleKey(key: String, sizePx: Int) = "circle|$key|$sizePx"
+    private fun squareKey(key: String, sizePx: Int, cornerRadiusPx: Float) =
+        "art|$key|$sizePx|${cornerRadiusPx.toInt()}"
+
+    /**
+     * [square] as a disc — the 4×1 widget's cover. A circle is a square whose
+     * radius is half its side, so it is the same draw and the same cache entry
+     * shape, not a second one.
+     */
+    suspend fun circle(context: Context, artworkUrl: String?, sizePx: Int, key: String): Bitmap? =
+        square(context, artworkUrl, sizePx, sizePx / 2f, key)
+
+    /** [circle]'s result if it has already been drawn. @see peek */
+    fun peekCircle(key: String, sizePx: Int): Bitmap? = peekSquare(key, sizePx, sizePx / 2f)
 
     /**
      * The 4×1 widget's body: the cover filling a [widthPx] × [heightPx] capsule,
      * blurred until only its colours are left and darkened just enough for white
      * text — the backdrop the player's lyrics and queue stand on
      * ([ArtworkMeshBackdrop][com.music.bitchord.ui.player.ArtworkMeshBackdrop]),
-     * cut to the widget's shape.
+     * cut to the capsule's shape. See [blurredToColour] for how.
+     */
+    suspend fun pill(context: Context, artworkUrl: String?, widthPx: Int, heightPx: Int, key: String?): Bitmap =
+        blurredToColour(
+            context = context,
+            artworkUrl = artworkUrl,
+            widthPx = widthPx,
+            heightPx = heightPx,
+            workingWidthPx = PILL_WORKING_WIDTH_PX,
+            blurFraction = PILL_BLUR_FRACTION,
+            scrimTop = PILL_SCRIM_TOP,
+            scrimBottom = PILL_SCRIM_BOTTOM,
+            cornerRadiusPx = heightPx / 2f,
+            alpha = PILL_ALPHA,
+            key = key,
+            cacheKey = key?.let { pillKey(it, widthPx, heightPx) },
+        )
+
+    /** [pill]'s result if it has already been drawn. @see peek */
+    fun peekPill(key: String, widthPx: Int, heightPx: Int): Bitmap? =
+        composites[pillKey(key, widthPx, heightPx)]?.takeIf { !it.isRecycled }
+
+    private fun pillKey(key: String, widthPx: Int, heightPx: Int) = "pill|$key|$widthPx|$heightPx"
+
+    /**
+     * The queue widget's card: the cover filling a [widthPx] × [heightPx] card,
+     * blurred to colour and darkened for the white text over it, cut to
+     * [cornerRadiusPx]. The same effect as [pill] on a different shape, and the
+     * reason a card with artwork reads as the album it is playing rather than as
+     * a grey panel.
+     */
+    suspend fun card(
+        context: Context,
+        artworkUrl: String?,
+        widthPx: Int,
+        heightPx: Int,
+        cornerRadiusPx: Float,
+        key: String?,
+    ): Bitmap =
+        blurredToColour(
+            context = context,
+            artworkUrl = artworkUrl,
+            widthPx = widthPx,
+            heightPx = heightPx,
+            workingWidthPx = CARD_WORKING_WIDTH_PX,
+            blurFraction = CARD_BLUR_FRACTION,
+            scrimTop = CARD_SCRIM_TOP,
+            scrimBottom = CARD_SCRIM_BOTTOM,
+            cornerRadiusPx = cornerRadiusPx,
+            alpha = CARD_ALPHA,
+            key = key,
+            cacheKey = key?.let { cardKey(it, widthPx, heightPx) },
+        )
+
+    /** [card]'s result if it has already been drawn. @see peek */
+    fun peekCard(key: String, widthPx: Int, heightPx: Int): Bitmap? =
+        composites[cardKey(key, widthPx, heightPx)]?.takeIf { !it.isRecycled }
+
+    private fun cardKey(key: String, widthPx: Int, heightPx: Int) = "card|$key|$widthPx|$heightPx"
+
+    /**
+     * The cover blurred until only its colours are left, drawn over
+     * [widthPx] × [heightPx], washed by a vertical [scrimTop] → [scrimBottom]
+     * darkening and cut to [cornerRadiusPx] at [alpha] — the backdrop shared by
+     * the 4×1 capsule ([pill]) and the queue card ([card]).
      *
      * The blur runs on a working image a few dozen pixels across and is drawn
      * back up. That is the soft-rectangle trap [blurBottom] warns about only
      * when the working image still has detail finer than its pixels; blurred
-     * this hard it has none, so sampling it up is invisible. Null key or a
-     * failed cover gives the placeholder gradient, uncached.
+     * this hard it has none, so sampling it up is invisible. A null [key], or a
+     * cover that was asked for and failed, gives the placeholder gradient,
+     * uncached.
      */
-    suspend fun pill(context: Context, artworkUrl: String?, widthPx: Int, heightPx: Int, key: String?): Bitmap {
-        key?.let { peekPill(it, widthPx, heightPx) }?.let { return it }
+    private suspend fun blurredToColour(
+        context: Context,
+        artworkUrl: String?,
+        widthPx: Int,
+        heightPx: Int,
+        workingWidthPx: Int,
+        blurFraction: Float,
+        scrimTop: Int,
+        scrimBottom: Int,
+        cornerRadiusPx: Float,
+        alpha: Int,
+        key: String?,
+        cacheKey: String?,
+    ): Bitmap {
+        cacheKey?.let { composites[it] }?.takeIf { !it.isRecycled }?.let { return it }
         val cover = if (key == null || isCoolingOff(key)) null else loadArtwork(context, artworkUrl, ROW_ART_PX)
         val failed = cover == null && !artworkUrl.isNullOrBlank()
         if (failed && key != null) failures[key] = SystemClock.elapsedRealtime()
@@ -193,7 +293,7 @@ internal object MediaWidgetArt {
         if (cover == null) {
             canvas.fillPlaceholder()
         } else {
-            val workW = PILL_WORKING_WIDTH_PX
+            val workW = workingWidthPx
             val workH = (workW * heightPx / widthPx.coerceAtLeast(1)).coerceAtLeast(4)
             // Cropped at 4× the working size and halved down, so the reduction
             // averages the whole cover rather than sampling a sparse grid of it.
@@ -205,7 +305,7 @@ internal object MediaWidgetArt {
             val h = small.height
             val pixels = IntArray(w * h)
             small.getPixels(pixels, 0, w, 0, 0, w, h)
-            blurInPlace(pixels, IntArray(pixels.size), w, h, (w * PILL_BLUR_FRACTION).roundToInt().coerceAtLeast(1))
+            blurInPlace(pixels, IntArray(pixels.size), w, h, (w * blurFraction).roundToInt().coerceAtLeast(1))
             small.setPixels(pixels, 0, w, 0, 0, w, h)
             canvas.drawBitmap(
                 small,
@@ -225,24 +325,18 @@ internal object MediaWidgetArt {
             Paint().apply {
                 shader = LinearGradient(
                     0f, 0f, 0f, heightPx.toFloat(),
-                    0x40000000, 0x70000000, Shader.TileMode.CLAMP,
+                    scrimTop, scrimBottom, Shader.TileMode.CLAMP,
                 )
             },
         )
 
-        // A little of the wallpaper through it too, so the capsule sits on
-        // the home screen rather than being pasted over it.
-        val rounded = composed.withRoundedCorners(heightPx / 2f, PILL_ALPHA)
+        // A little of the wallpaper through it too, so the widget sits on the
+        // home screen rather than being pasted over it.
+        val rounded = composed.withRoundedCorners(cornerRadiusPx, alpha)
         composed.recycle()
-        if (!failed && key != null) composites.put(pillKey(key, widthPx, heightPx), rounded)
+        if (!failed) cacheKey?.let { composites.put(it, rounded) }
         return rounded
     }
-
-    /** [pill]'s result if it has already been drawn. @see peek */
-    fun peekPill(key: String, widthPx: Int, heightPx: Int): Bitmap? =
-        composites[pillKey(key, widthPx, heightPx)]?.takeIf { !it.isRecycled }
-
-    private fun pillKey(key: String, widthPx: Int, heightPx: Int) = "pill|$key|$widthPx|$heightPx"
 
     /** Drops every remembered composite — the last widget has just been removed. */
     fun clear() {
@@ -713,6 +807,34 @@ internal object MediaWidgetArt {
      * reads as its colours, not as a picture, like the player's backdrop.
      */
     private const val PILL_BLUR_FRACTION = 0.1f
+
+    /** [pill]'s wash over the blurred cover, top colour to bottom. */
+    private const val PILL_SCRIM_TOP = 0x40000000
+    private const val PILL_SCRIM_BOTTOM = 0x70000000
+
+    /**
+     * [card]'s opacity: mostly the blurred cover, with some wallpaper through it
+     * — a shade more see-through than the capsule, since a card this size is
+     * read as much by its colour as by its content.
+     */
+    private const val CARD_ALPHA = 205
+
+    /** Width of the working image [card] blurs on. Height follows the card. */
+    private const val CARD_WORKING_WIDTH_PX = 64
+
+    /**
+     * [card]'s box radius as a fraction of the working width — the same tenth as
+     * the capsule, for the same reason: the cover should read as its colours,
+     * not as a picture.
+     */
+    private const val CARD_BLUR_FRACTION = 0.1f
+
+    /**
+     * [card]'s wash, heavier than the capsule's: a card carries a list of small
+     * type over the lower half of it, where the capsule has one line.
+     */
+    private const val CARD_SCRIM_TOP = 0x4D000000
+    private const val CARD_SCRIM_BOTTOM = 0x8F000000
 
     /** How far above the band the scrim starts, in bands. */
     private const val SCRIM_SCALE = 1.2f

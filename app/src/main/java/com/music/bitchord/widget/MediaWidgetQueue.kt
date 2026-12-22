@@ -6,19 +6,23 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
 import android.view.View
 import android.widget.RemoteViews
+import androidx.media3.common.Player
 import com.music.bitchord.MainActivity
 import com.music.bitchord.R
 import com.music.bitchord.playback.PlayerDeepLink
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.math.roundToInt
 
 /**
  * The queue widget: the track playing now over the list of what comes next.
@@ -31,9 +35,11 @@ import kotlinx.coroutines.withTimeoutOrNull
  * with.
  *
  * Unlike the other widgets there is almost nothing to render asynchronously:
- * the header is text and three glyphs, and the one picture is the round cover,
- * which [MediaWidgetArt] caches across every instance. So the push is cheap and
- * the only await is the cover on a track whose art is not in that cache yet.
+ * the header is text and five glyphs, and the two pictures are the header's
+ * rounded cover — one size, shared by every instance — and the card's own
+ * backdrop, the cover blurred to colour at each card's exact size. Both are
+ * remembered by [MediaWidgetArt], so the only await is the cover on a track
+ * whose art is not in that cache yet.
  */
 class MediaWidgetQueue : AppWidgetProvider() {
 
@@ -50,8 +56,13 @@ class MediaWidgetQueue : AppWidgetProvider() {
         renderAsync(context, intArrayOf(id))
     }
 
+    override fun onDeleted(context: Context, ids: IntArray) {
+        for (id in ids) lastCard.remove(id)
+    }
+
     override fun onDisabled(context: Context) {
         lastArt = null
+        lastCard.clear()
     }
 
     private fun renderAsync(context: Context, ids: IntArray) {
@@ -85,28 +96,49 @@ class MediaWidgetQueue : AppWidgetProvider() {
             val manager = runCatching { AppWidgetManager.getInstance(context) }.getOrNull() ?: return
             val snapshot = MediaWidgetSnapshot.load(context)
             val key = snapshot.artworkUrl
-            val artPx = context.resources.getDimensionPixelSize(R.dimen.widget_queue_art)
+            val resources = context.resources
+            val artPx = resources.getDimensionPixelSize(R.dimen.widget_queue_art)
+            val artRadiusPx = resources.getDimension(R.dimen.widget_queue_art_radius)
+            val cardRadiusPx = resources.getDimension(R.dimen.widget_queue_radius)
             for (id in ids) {
-                val cached = key?.let { MediaWidgetArt.peekCircle(it, artPx) }
-                // The header first, with whatever cover is to hand, so a tap on
-                // play is answered before any fetch. See MediaWidget.render.
-                manager.push(id, views(context, snapshot, id, cached ?: lastArt))
+                val size = cardSize(context, manager, id)
+                val cachedArt = key?.let { MediaWidgetArt.peekSquare(it, artPx, artRadiusPx) }
+                val cachedCard = key?.let { MediaWidgetArt.peekCard(it, size.widthPx, size.heightPx) }
+                // The header first, with whichever of the two pictures is to
+                // hand, so a tap on play is answered before any fetch. See
+                // MediaWidget.render.
+                manager.push(
+                    id,
+                    views(context, snapshot, id, cachedArt ?: lastArt, cachedCard ?: lastCard[id]),
+                )
                 // The list is a separate view tree the factory rebuilds, and it
                 // is not redrawn by pushing this RemoteViews — the host has to
                 // be told its data moved.
                 runCatching { manager.notifyAppWidgetViewDataChanged(id, R.id.widget_queue_list) }
-                if (cached != null) continue
-                // No key at all means no cover to fetch: the placeholder is the
-                // answer, and the old one must be cleared rather than kept.
-                val art = if (key == null) {
-                    null
-                } else {
-                    withTimeoutOrNull(RENDER_TIMEOUT_MS) {
-                        MediaWidgetArt.circle(context, snapshot.artworkUrl, artPx, key)
-                    } ?: continue
-                }
+                if (cachedArt != null && cachedCard != null) continue
+                // No cover at all means both pictures are null and the layout's
+                // own placeholder is the answer — and the old ones must be
+                // cleared rather than kept, which is what the nulls below do.
+                val drawn = withTimeoutOrNull(RENDER_TIMEOUT_MS) {
+                    val art = cachedArt ?: key?.let {
+                        MediaWidgetArt.square(context, snapshot.artworkUrl, artPx, artRadiusPx, it)
+                    }
+                    val card = cachedCard ?: key?.let {
+                        MediaWidgetArt.card(
+                            context = context,
+                            artworkUrl = snapshot.artworkUrl,
+                            widthPx = size.widthPx,
+                            heightPx = size.heightPx,
+                            cornerRadiusPx = cardRadiusPx,
+                            key = it,
+                        )
+                    }
+                    art to card
+                } ?: continue
+                val (art, card) = drawn
                 lastArt = art
-                manager.push(id, views(context, snapshot, id, art))
+                lastCard[id] = card
+                manager.push(id, views(context, snapshot, id, art, card))
             }
         }
 
@@ -115,9 +147,17 @@ class MediaWidgetQueue : AppWidgetProvider() {
             snapshot: MediaWidgetSnapshot,
             id: Int,
             art: Bitmap?,
+            card: Bitmap?,
         ): RemoteViews {
             val views = RemoteViews(context.packageName, R.layout.widget_media_queue)
             art?.let { views.setImageViewBitmap(R.id.widget_art, it) }
+            if (card != null) {
+                // The cover, blurred to colour, takes the flat panel's place
+                // rather than joining it: both are translucent, so leaving the
+                // panel underneath would darken the card twice over.
+                views.setImageViewBitmap(R.id.widget_queue_bg, card)
+                views.setInt(R.id.widget_queue_card, "setBackgroundResource", 0)
+            }
 
             views.setTextViewText(
                 R.id.widget_title,
@@ -164,11 +204,59 @@ class MediaWidgetQueue : AppWidgetProvider() {
                 context.getString(if (snapshot.isPlaying) R.string.widget_pause else R.string.widget_play),
             )
 
+            // Shuffle and Repeat are toggles, so both carry a filled disc behind
+            // the glyph when they are on, the way the player's own do. Repeat
+            // has three states, so it swaps its glyph too — off, all, one.
+            views.setInt(
+                R.id.widget_shuffle,
+                "setBackgroundResource",
+                if (snapshot.shuffleEnabled) {
+                    R.drawable.widget_toggle_on
+                } else {
+                    R.drawable.widget_transport_button
+                },
+            )
+            views.setContentDescription(
+                R.id.widget_shuffle,
+                context.getString(if (snapshot.shuffleEnabled) R.string.shuffle_on else R.string.shuffle_off),
+            )
+            views.setImageViewResource(
+                R.id.widget_repeat,
+                if (snapshot.repeatMode == Player.REPEAT_MODE_ONE) {
+                    R.drawable.ic_widget_repeat_one
+                } else {
+                    R.drawable.ic_widget_repeat
+                },
+            )
+            views.setInt(
+                R.id.widget_repeat,
+                "setBackgroundResource",
+                if (snapshot.repeatMode == Player.REPEAT_MODE_OFF) {
+                    R.drawable.widget_transport_button
+                } else {
+                    R.drawable.widget_toggle_on
+                },
+            )
+            views.setContentDescription(
+                R.id.widget_repeat,
+                context.getString(
+                    when (snapshot.repeatMode) {
+                        Player.REPEAT_MODE_ONE -> R.string.widget_repeat_one
+                        Player.REPEAT_MODE_ALL -> R.string.widget_repeat_all
+                        else -> R.string.widget_repeat_off
+                    },
+                ),
+            )
+
             val open = openPlayer(context)
             views.setOnClickPendingIntent(R.id.widget_now, open)
 
             if (snapshot.hasTrack) {
                 views.setImageAlpha(R.id.widget_toggle, ALPHA_ENABLED)
+                views.setImageAlpha(R.id.widget_shuffle, ALPHA_ENABLED)
+                views.setImageAlpha(R.id.widget_repeat, ALPHA_ENABLED)
+                // Dimmed at the ends of the queue, matching the media
+                // notification with the same commands unavailable.
                 views.setImageAlpha(
                     R.id.widget_previous,
                     if (snapshot.hasPrevious) ALPHA_ENABLED else ALPHA_DISABLED,
@@ -177,21 +265,12 @@ class MediaWidgetQueue : AppWidgetProvider() {
                     R.id.widget_next,
                     if (snapshot.hasNext) ALPHA_ENABLED else ALPHA_DISABLED,
                 )
-                views.setOnClickPendingIntent(
-                    R.id.widget_toggle,
-                    MediaWidgetActions.pendingIntent(context, MediaWidgetActions.ACTION_TOGGLE),
-                )
-                views.setOnClickPendingIntent(
-                    R.id.widget_previous,
-                    MediaWidgetActions.pendingIntent(context, MediaWidgetActions.ACTION_PREVIOUS),
-                )
-                views.setOnClickPendingIntent(
-                    R.id.widget_next,
-                    MediaWidgetActions.pendingIntent(context, MediaWidgetActions.ACTION_NEXT),
-                )
+                for ((button, action) in ACTIONS) {
+                    views.setOnClickPendingIntent(button, MediaWidgetActions.pendingIntent(context, action))
+                }
             } else {
                 // Nothing to control; every button opens the app. See MediaWidget.views.
-                for (button in TRANSPORT) {
+                for ((button, _) in ACTIONS) {
                     views.setImageAlpha(button, ALPHA_DISABLED)
                     views.setOnClickPendingIntent(button, open)
                 }
@@ -213,6 +292,55 @@ class MediaWidgetQueue : AppWidgetProvider() {
             return intent
         }
 
+        /**
+         * The size of this instance's card, in bitmap pixels — the widget's own
+         * size less the gutter the layout leaves round it.
+         *
+         * The options bundle reports a range rather than a size: the smallest
+         * the host will make the widget in one orientation and the largest in
+         * the other. Portrait wants min-width and max-height, landscape the
+         * reverse, read for the orientation in force now so the backdrop lands
+         * the way the card on screen is shaped.
+         */
+        private fun cardSize(context: Context, manager: AppWidgetManager, id: Int): CardSize {
+            val options = runCatching { manager.getAppWidgetOptions(id) }.getOrNull()
+            val landscape =
+                context.resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+            val widthDp = options?.getInt(
+                if (landscape) {
+                    AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH
+                } else {
+                    AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH
+                },
+            )?.takeIf { it > 0 } ?: FALLBACK_WIDTH_DP
+            val heightDp = options?.getInt(
+                if (landscape) {
+                    AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT
+                } else {
+                    AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT
+                },
+            )?.takeIf { it > 0 } ?: FALLBACK_HEIGHT_DP
+
+            val resources = context.resources
+            val density = resources.displayMetrics.density
+            val gutter = resources.getDimensionPixelSize(R.dimen.widget_queue_padding)
+            val rawWidth = (widthDp * density).roundToInt() - gutter * 2
+            val rawHeight = (heightDp * density).roundToInt() - gutter * 2
+            // Every widget update parcels this bitmap to the host, which keeps it
+            // for as long as the widget is on screen. Bounded so a tablet-sized
+            // instance cannot hand over something absurd; at phone sizes it
+            // never binds.
+            val longest = maxOf(rawWidth, rawHeight)
+            val scale = if (longest > MAX_BITMAP_PX) MAX_BITMAP_PX / longest else 1f
+            return CardSize(
+                widthPx = (rawWidth * scale).roundToInt().coerceAtLeast(1),
+                heightPx = (rawHeight * scale).roundToInt().coerceAtLeast(1),
+            )
+        }
+
+        /** One instance's card, in bitmap pixels. @see cardSize */
+        private class CardSize(val widthPx: Int, val heightPx: Int)
+
         private fun RemoteViews.setImageAlpha(viewId: Int, alpha: Int) =
             setInt(viewId, "setImageAlpha", alpha)
 
@@ -233,14 +361,34 @@ class MediaWidgetQueue : AppWidgetProvider() {
             runCatching { updateAppWidget(id, views) }
         }
 
-        private val TRANSPORT =
-            intArrayOf(R.id.widget_previous, R.id.widget_toggle, R.id.widget_next)
+        /** The five transport buttons, and the action each one sends. */
+        private val ACTIONS = listOf(
+            R.id.widget_shuffle to MediaWidgetActions.ACTION_SHUFFLE,
+            R.id.widget_previous to MediaWidgetActions.ACTION_PREVIOUS,
+            R.id.widget_toggle to MediaWidgetActions.ACTION_TOGGLE,
+            R.id.widget_next to MediaWidgetActions.ACTION_NEXT,
+            R.id.widget_repeat to MediaWidgetActions.ACTION_REPEAT,
+        )
 
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-        /** The round cover the header currently shows. @see render */
+        /** The cover the header currently shows. @see render */
         @Volatile
         private var lastArt: Bitmap? = null
+
+        /** The card backdrop each instance currently shows. @see render */
+        private val lastCard = ConcurrentHashMap<Int, Bitmap>()
+
+        /**
+         * Four cells by the launcher's 70n − 30 arithmetic, for a host that
+         * hasn't said. This widget's picker entry is 4×4.
+         */
+        private const val FALLBACK_WIDTH_DP = 250
+
+        private const val FALLBACK_HEIGHT_DP = 250
+
+        /** Bounds the bitmap parcelled to the host on a tablet-wide instance. */
+        private const val MAX_BITMAP_PX = 1_200f
 
         private const val RENDER_TIMEOUT_MS = 8_000L
 

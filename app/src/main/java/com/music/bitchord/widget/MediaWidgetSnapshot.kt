@@ -1,6 +1,7 @@
 package com.music.bitchord.widget
 
 import android.content.Context
+import androidx.media3.common.Player
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -47,6 +48,12 @@ internal data class MediaWidgetSnapshot(
     /** Whether shuffle is on. Drawn by the 4×1 widget's Shuffle. */
     val shuffleEnabled: Boolean = false,
     /**
+     * The player's repeat mode: [Player.REPEAT_MODE_OFF], [Player.REPEAT_MODE_ALL]
+     * or [Player.REPEAT_MODE_ONE]. Drawn by the queue widget's Repeat button,
+     * which cycles through the three in that order.
+     */
+    val repeatMode: Int = Player.REPEAT_MODE_OFF,
+    /**
      * The rows the queue widget scrolls through.
      *
      * A window of the queue, not necessarily all of it — see [queueStart] and
@@ -91,6 +98,7 @@ internal data class MediaWidgetSnapshot(
                 .putBoolean(KEY_LIKED, snapshot.isLiked)
                 .putBoolean(KEY_CAN_LIKE, snapshot.canLike)
                 .putBoolean(KEY_SHUFFLE, snapshot.shuffleEnabled)
+                .putInt(KEY_REPEAT, snapshot.repeatMode)
                 .putString(KEY_QUEUE, encodeQueue(snapshot.queue))
                 .putInt(KEY_QUEUE_START, snapshot.queueStart)
                 .putInt(KEY_QUEUE_TOTAL, snapshot.queueTotal)
@@ -114,6 +122,7 @@ internal data class MediaWidgetSnapshot(
                     isLiked = prefs.getBoolean(KEY_LIKED, false),
                     canLike = prefs.getBoolean(KEY_CAN_LIKE, false),
                     shuffleEnabled = prefs.getBoolean(KEY_SHUFFLE, false),
+                    repeatMode = prefs.getInt(KEY_REPEAT, Player.REPEAT_MODE_OFF),
                     queue = decodeQueue(prefs.getString(KEY_QUEUE, null)),
                     queueStart = prefs.getInt(KEY_QUEUE_START, 0),
                     queueTotal = prefs.getInt(KEY_QUEUE_TOTAL, 0),
@@ -137,6 +146,7 @@ internal data class MediaWidgetSnapshot(
         private const val KEY_LIKED = "liked"
         private const val KEY_CAN_LIKE = "can_like"
         private const val KEY_SHUFFLE = "shuffle"
+        private const val KEY_REPEAT = "repeat"
         private const val KEY_QUEUE = "queue"
         private const val KEY_QUEUE_START = "queue_start"
         private const val KEY_QUEUE_TOTAL = "queue_total"

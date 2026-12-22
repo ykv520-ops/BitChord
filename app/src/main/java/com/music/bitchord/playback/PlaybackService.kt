@@ -1552,6 +1552,11 @@ class PlaybackService : MediaLibraryService() {
             // Turning repeat-all back off can leave the current item at the end
             // of the queue, which is the same trigger as a normal transition.
             loadAutoplayForCurrentTrack()
+            // Repeat is not a queue command the widgets hear about — unlike
+            // Shuffle, which republishes through QueueShuffle.enabled. Without
+            // this a tap on the queue widget's Repeat would cycle the player
+            // and leave the button showing the old mode.
+            publishWidgetState()
         }
 
         /**
@@ -7590,6 +7595,9 @@ class PlaybackService : MediaLibraryService() {
             isLiked = liked,
             canLike = canLike(exoPlayer.currentMediaItem),
             shuffleEnabled = QueueShuffle.enabled.value,
+            // Through the session player for the same reason as isPlaying: a
+            // Cast or watch speaker is the one actually repeating.
+            repeatMode = reported.repeatMode,
             queue = queue,
             queueStart = queueStart,
             queueTotal = queueTotal,

@@ -141,10 +141,13 @@
     <string name="widget_pill_description">单行显示曲目，以及喜欢、随机播放和播放控件。</string>
     <string name="widget_preview_pill">歌曲标题 - 艺人</string>
     <string name="widget_queue_label">播放队列 4×4</string>
-    <string name="widget_queue_description">播放队列，包含播放控制与接下来要播放的歌曲。</string>
+    <string name="widget_queue_description">播放队列，包含随机播放、循环播放与播放控制，以及接下来要播放的歌曲。</string>
     <string name="widget_queue_heading">当前队列</string>
     <string name="widget_queue_position">当前队列 (%1$d/%2$d)</string>
     <string name="widget_queue_empty">队列中没有歌曲</string>
+    <string name="widget_repeat_off">循环已关闭</string>
+    <string name="widget_repeat_all">全部循环</string>
+    <string name="widget_repeat_one">单曲循环</string>
     <string name="widget_preview_duration">3:45</string>
     <string name="download_quality">下载质量</string>
     <string name="download_wifi_only">仅通过 Wi-Fi 下载</string>

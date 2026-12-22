@@ -38,7 +38,18 @@
     <dimen name="widget_pill_art">64dp</dimen>
     <dimen name="widget_button_pill">38dp</dimen>
 
-    <!-- The queue widget: its round cover in the now-playing card, and its transport. -->
-    <dimen name="widget_queue_art">48dp</dimen>
+    <!-- The queue widget: its cover in the now-playing card, and its transport row. -->
+    <dimen name="widget_queue_art">56dp</dimen>
     <dimen name="widget_button_queue">44dp</dimen>
+    <!-- The queue widget's single card, and the radius its cover is cut to. -->
+    <dimen name="widget_queue_radius">20dp</dimen>
+    <!--
+      The gap between the queue widget's edge and its card, and the radius the
+      header's cover is rounded by. The padding is read by the provider as well
+      as the layout, because the card's backdrop is drawn to the card's own size
+      — see MediaWidgetQueue. The radius is shared with the cover's placeholder
+      so the bitmap and the shape behind it agree.
+    -->
+    <dimen name="widget_queue_padding">8dp</dimen>
+    <dimen name="widget_queue_art_radius">16dp</dimen>
 </resources>

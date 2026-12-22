@@ -13,6 +13,7 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionCommand
 import androidx.media3.session.SessionToken
+import com.music.bitchord.data.settings.AppSettings
 import com.music.bitchord.playback.ACTION_TOGGLE_FAVORITE
 import com.music.bitchord.playback.ACTION_TOGGLE_SHUFFLE
 import com.music.bitchord.playback.PlaybackService
@@ -111,6 +112,20 @@ class MediaWidgetActions : BroadcastReceiver() {
                 SessionCommand(ACTION_TOGGLE_SHUFFLE, Bundle.EMPTY),
                 Bundle.EMPTY,
             )
+            // Repeat needs no session command: setRepeatMode is one of the
+            // player commands a controller may send itself, and the service
+            // watches the mode and republishes the widget when it lands. The
+            // cycle matches the phone's own Repeat button — off → all → one —
+            // and is persisted the same way, so it survives a restart.
+            ACTION_REPEAT -> {
+                val next = when (repeatMode) {
+                    Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
+                    Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
+                    else -> Player.REPEAT_MODE_OFF
+                }
+                AppSettings.setRepeatMode(next)
+                repeatMode = next
+            }
             // A tap on a queue row. The index is the player's own, taken from
             // the snapshot the row was drawn from, so it lands on the item the
             // row named. Starts playing rather than merely cueing, which is
@@ -135,6 +150,7 @@ class MediaWidgetActions : BroadcastReceiver() {
         const val ACTION_PREVIOUS = "com.music.bitchord.widget.PREVIOUS"
         const val ACTION_LIKE = "com.music.bitchord.widget.LIKE"
         const val ACTION_SHUFFLE = "com.music.bitchord.widget.SHUFFLE"
+        const val ACTION_REPEAT = "com.music.bitchord.widget.REPEAT"
         const val ACTION_PLAY_ITEM = "com.music.bitchord.widget.PLAY_ITEM"
 
         /** Absolute queue index a row's tap names. On the fill-in Intent, not this one. */
@@ -178,6 +194,7 @@ class MediaWidgetActions : BroadcastReceiver() {
                 ACTION_PREVIOUS,
                 ACTION_LIKE,
                 ACTION_SHUFFLE,
+                ACTION_REPEAT,
                 ACTION_PLAY_ITEM,
             )
 

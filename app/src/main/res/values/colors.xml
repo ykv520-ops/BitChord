@@ -10,4 +10,14 @@
     <!-- BitChord's red, from the launcher icon's gradient: Android Auto's accent. -->
     <color name="bitchord_red">#FFFA233B</color>
     <color name="bitchord_red_light">#FFFB5C74</color>
+
+    <!--
+      The queue widget's flat card, and the list panel inset into it. Both are
+      translucent so the wallpaper reads through a widget that would otherwise
+      sit on the home screen like a sticker. Re-tinted for dark mode in
+      values-night; the cover, blurred to colour, takes the card's place whenever
+      there is artwork to tint it with.
+    -->
+    <color name="widget_card_panel">#A6141619</color>
+    <color name="widget_card_inner">#1FFFFFFF</color>
 </resources>

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The queue list's inset panel inside the queue widget's single card. A wash of
+  white over the card rather than a panel of its own, so the two read as one
+  block with the list set slightly back from the transport above it. Softer at
+  night, where the card beneath it is already dark.
+-->
+<shape xmlns:android="http://schemas.android.com/apk/res/android"
+    android:shape="rectangle">
+    <corners android:radius="14dp" />
+    <solid android:color="@color/widget_card_inner" />
+</shape>
