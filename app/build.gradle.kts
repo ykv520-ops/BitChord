@@ -170,6 +170,29 @@ android {
                 keyPassword = signing.getProperty("keyPassword")
             }
         }
+
+        /*
+         * The fixed key the dev flavour is signed with, committed on purpose.
+         *
+         * Google's Android OAuth — which the Drive backup goes through — pins an
+         * app by package name and the signing certificate's SHA-1: register that
+         * pair once and sign-in keeps working, sign with a different key and it
+         * stops. The default debug key is minted fresh on each CI runner, so its
+         * SHA-1 moves every build and no registration could outlive one. Named
+         * here instead, so the identity that gets registered stays put.
+         *
+         * Debug-only: it signs nothing that is shipped, and the release key
+         * above is still never committed.
+         */
+        val devDebugKey = rootProject.file("dev-debug.jks")
+        if (devDebugKey.exists()) {
+            getByName("debug") {
+                storeFile = devDebugKey
+                storePassword = "android"
+                keyAlias = "androiddebugkey"
+                keyPassword = "android"
+            }
+        }
     }
 
     buildTypes {
