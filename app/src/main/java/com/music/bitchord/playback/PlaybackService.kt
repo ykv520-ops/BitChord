@@ -170,6 +170,7 @@ import com.music.bitchord.ui.haptics.hapticsFor
 import com.music.bitchord.ui.player.discardBlockedAutoMixAmbient
 import com.music.bitchord.ui.player.prefetchAutoMixArtwork
 import com.music.bitchord.widget.MediaWidget
+import com.music.bitchord.widget.MediaWidgetQueueItem
 import com.music.bitchord.widget.MediaWidgetSnapshot
 import com.music.bitchord.wear.WearBridge
 import kotlinx.coroutines.CompletableDeferred
@@ -7512,6 +7513,16 @@ class PlaybackService : MediaLibraryService() {
     }
 
     /**
+     * How many queue rows the widget snapshot carries.
+     *
+     * Enough for the widget's list to have something to scroll through, capped
+     * so a snapshot rewritten on every track change stays small — a radio or a
+     * shuffled playlist runs to thousands of items, and none of the rows past
+     * this would ever be scrolled to.
+     */
+    private val MAX_WIDGET_QUEUE = 100
+
+    /**
      * Tell the home-screen widgets what is playing.
      *
      * Kept out of [saveQueue] even though every caller does both: that one also
@@ -7541,6 +7552,30 @@ class PlaybackService : MediaLibraryService() {
             ?: MediaWidgetSnapshot.load(this).takeIf { it.mediaId == song.videoId }?.isLiked
             ?: false
         val reported: Player = mediaSession?.player ?: exoPlayer
+        // A window of the queue, so the snapshot stays a readable size however
+        // long the queue is — a radio or a shuffled playlist runs to thousands.
+        // When it is cut, the window is placed to contain the playing item, so
+        // the widget can still mark it.
+        val queueTotal = exoPlayer.mediaItemCount
+        val queueCurrent = exoPlayer.currentMediaItemIndex
+        val queueStart = if (queueTotal <= MAX_WIDGET_QUEUE) {
+            0
+        } else {
+            queueCurrent.coerceIn(0, queueTotal - MAX_WIDGET_QUEUE)
+        }
+        val queueEnd = minOf(queueTotal, queueStart + MAX_WIDGET_QUEUE)
+        val queue = buildList(queueEnd - queueStart) {
+            for (index in queueStart until queueEnd) {
+                val item = exoPlayer.getMediaItemAt(index).toSong()
+                add(
+                    MediaWidgetQueueItem(
+                        title = item.title,
+                        artist = item.artist,
+                        durationText = item.durationText.orEmpty(),
+                    ),
+                )
+            }
+        }
         val snapshot = MediaWidgetSnapshot(
             mediaId = song.videoId,
             title = song.title,
@@ -7555,6 +7590,10 @@ class PlaybackService : MediaLibraryService() {
             isLiked = liked,
             canLike = canLike(exoPlayer.currentMediaItem),
             shuffleEnabled = QueueShuffle.enabled.value,
+            queue = queue,
+            queueStart = queueStart,
+            queueTotal = queueTotal,
+            queueCurrent = queueCurrent,
         )
         MediaWidgetSnapshot.save(this, snapshot)
         MediaWidget.refresh(this)

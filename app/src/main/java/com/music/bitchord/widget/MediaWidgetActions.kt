@@ -36,6 +36,8 @@ class MediaWidgetActions : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         val action = intent.action?.takeIf { it in ACTIONS } ?: return
+        // Only the queue rows carry one; every other action leaves it at -1.
+        val index = intent.getIntExtra(EXTRA_QUEUE_INDEX, INDEX_NONE)
         val app = context.applicationContext
 
         // Held open across the connect: a controller that arrives after the
@@ -55,7 +57,7 @@ class MediaWidgetActions : BroadcastReceiver() {
         future.addListener(
             {
                 runCatching { future.get() }.getOrNull()?.let { controller ->
-                    runCatching { controller.execute(action) }
+                    runCatching { controller.execute(action, index) }
                 }
                 // Not released on the spot. The command has been sent, but the
                 // service still has a stream to resolve before it goes foreground
@@ -72,7 +74,7 @@ class MediaWidgetActions : BroadcastReceiver() {
         handler.postDelayed(::release, GIVE_UP_MS)
     }
 
-    private fun MediaController.execute(action: String) {
+    private fun MediaController.execute(action: String, index: Int) {
         // No live or restored queue means the buttons have nothing to control.
         if (mediaItemCount == 0) return
         when (action) {
@@ -109,6 +111,15 @@ class MediaWidgetActions : BroadcastReceiver() {
                 SessionCommand(ACTION_TOGGLE_SHUFFLE, Bundle.EMPTY),
                 Bundle.EMPTY,
             )
+            // A tap on a queue row. The index is the player's own, taken from
+            // the snapshot the row was drawn from, so it lands on the item the
+            // row named. Starts playing rather than merely cueing, which is
+            // what a tap on a queue row means everywhere else in the app.
+            ACTION_PLAY_ITEM -> if (index in 0 until mediaItemCount) {
+                seekTo(index, 0L)
+                prepareIfIdle()
+                play()
+            }
         }
     }
 
@@ -124,6 +135,10 @@ class MediaWidgetActions : BroadcastReceiver() {
         const val ACTION_PREVIOUS = "com.music.bitchord.widget.PREVIOUS"
         const val ACTION_LIKE = "com.music.bitchord.widget.LIKE"
         const val ACTION_SHUFFLE = "com.music.bitchord.widget.SHUFFLE"
+        const val ACTION_PLAY_ITEM = "com.music.bitchord.widget.PLAY_ITEM"
+
+        /** Absolute queue index a row's tap names. On the fill-in Intent, not this one. */
+        const val EXTRA_QUEUE_INDEX = "com.music.bitchord.widget.QUEUE_INDEX"
 
         fun pendingIntent(context: Context, action: String): PendingIntent =
             PendingIntent.getBroadcast(
@@ -136,10 +151,43 @@ class MediaWidgetActions : BroadcastReceiver() {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
 
+        /**
+         * The one PendingIntent behind every row of the queue widget.
+         *
+         * Its per-row index rides on the fill-in Intent each row carries, which
+         * the host merges into this before sending — the only way a collection
+         * widget can tell its otherwise identical rows apart, since it may not
+         * put a PendingIntent on them itself.
+         *
+         * **Mutable**, unlike the transport above, and that is deliberate: since
+         * API 31 an immutable PendingIntent refuses to be sent with a fill-in
+         * Intent at all, so a mutable one is what makes the row taps land.
+         */
+        fun queueTemplate(context: Context): PendingIntent =
+            PendingIntent.getBroadcast(
+                context,
+                REQUEST_QUEUE_TEMPLATE,
+                Intent(context, MediaWidgetActions::class.java).setAction(ACTION_PLAY_ITEM),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE,
+            )
+
         private val ACTIONS =
-            listOf(ACTION_TOGGLE, ACTION_NEXT, ACTION_PREVIOUS, ACTION_LIKE, ACTION_SHUFFLE)
+            listOf(
+                ACTION_TOGGLE,
+                ACTION_NEXT,
+                ACTION_PREVIOUS,
+                ACTION_LIKE,
+                ACTION_SHUFFLE,
+                ACTION_PLAY_ITEM,
+            )
+
+        /** What a row's index reads as when the Intent never carried one. */
+        private const val INDEX_NONE = -1
 
         private const val REQUEST_BASE = 100
+
+        /** The queue rows' shared template, clear of the transport's range. */
+        private const val REQUEST_QUEUE_TEMPLATE = 200
 
         /** How long the binding is kept after the command, so the service can settle. */
         private const val SETTLE_MS = 2_000L

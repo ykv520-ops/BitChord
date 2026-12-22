@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  The queue widget in the picker: a now-playing card over a list of coming-up
+  tracks. Resizable in both directions — taller shows more of the queue.
+
+  Four cells by the launcher's 70n − 30 arithmetic: 250dp wide. Four tall rather
+  than three, because the card and its transport take about 120dp before the
+  list starts at all; at three cells (180dp) the list would have no room to show
+  a single row, which is the one thing this widget is for.
+-->
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/widget_queue_description"
+    android:initialLayout="@layout/widget_media_queue"
+    android:minHeight="250dp"
+    android:minResizeHeight="180dp"
+    android:minResizeWidth="180dp"
+    android:minWidth="250dp"
+    android:previewImage="@drawable/widget_preview_queue"
+    android:previewLayout="@layout/widget_media_queue_preview"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellHeight="4"
+    android:targetCellWidth="4"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen" />

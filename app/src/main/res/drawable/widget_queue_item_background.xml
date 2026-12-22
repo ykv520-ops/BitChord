@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Press feedback for one queue row. Unmasked, so the ripple fills the row; the
+  card behind it clips the corners the ripple would otherwise square off.
+-->
+<ripple xmlns:android="http://schemas.android.com/apk/res/android"
+    android:color="#33FFFFFF">
+    <item android:drawable="@android:color/transparent" />
+</ripple>

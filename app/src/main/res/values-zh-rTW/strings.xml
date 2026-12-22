@@ -140,6 +140,12 @@
     <string name="widget_pill_label">正在播放 4×1</string>
     <string name="widget_pill_description">單行顯示曲目，以及喜歡、隨機播放和播放控制元件。</string>
     <string name="widget_preview_pill">歌曲標題 - 藝人</string>
+    <string name="widget_queue_label">佇列 4×4</string>
+    <string name="widget_queue_description">佇列，包含播放控制與接下來要播放的歌曲。</string>
+    <string name="widget_queue_heading">目前佇列</string>
+    <string name="widget_queue_position">目前佇列 (%1$d/%2$d)</string>
+    <string name="widget_queue_empty">佇列中沒有歌曲</string>
+    <string name="widget_preview_duration">3:45</string>
     <string name="download_quality">下載質量</string>
     <string name="download_wifi_only">僅透過 Wi-Fi 下載</string>
     <string name="spatial_audio">空間音訊</string>

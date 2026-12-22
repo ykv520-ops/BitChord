@@ -1,6 +1,8 @@
 package com.music.bitchord.widget
 
 import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
 
 /**
  * Everything a home-screen widget needs to know about playback.
@@ -44,6 +46,23 @@ internal data class MediaWidgetSnapshot(
     val canLike: Boolean = false,
     /** Whether shuffle is on. Drawn by the 4×1 widget's Shuffle. */
     val shuffleEnabled: Boolean = false,
+    /**
+     * The rows the queue widget scrolls through.
+     *
+     * A window of the queue, not necessarily all of it — see [queueStart] and
+     * [queueTotal]. Kept here rather than asked of the player by the widget
+     * because a [RemoteViewsFactory][android.widget.RemoteViewsService.RemoteViewsFactory]
+     * runs without one: binding a
+     * [MediaController][androidx.media3.session.MediaController] to read the
+     * queue would start the service every time the launcher scrolled a row in.
+     */
+    val queue: List<MediaWidgetQueueItem> = emptyList(),
+    /** Absolute index in the player's queue of [queue]'s first row. */
+    val queueStart: Int = 0,
+    /** How many items the player's queue holds, of which [queue] may be a window. */
+    val queueTotal: Int = 0,
+    /** Absolute index of the item playing now, or -1 when none is set. */
+    val queueCurrent: Int = -1,
 ) {
     /** Whether there is a track to draw at all. */
     val hasTrack: Boolean get() = mediaId != null
@@ -72,6 +91,10 @@ internal data class MediaWidgetSnapshot(
                 .putBoolean(KEY_LIKED, snapshot.isLiked)
                 .putBoolean(KEY_CAN_LIKE, snapshot.canLike)
                 .putBoolean(KEY_SHUFFLE, snapshot.shuffleEnabled)
+                .putString(KEY_QUEUE, encodeQueue(snapshot.queue))
+                .putInt(KEY_QUEUE_START, snapshot.queueStart)
+                .putInt(KEY_QUEUE_TOTAL, snapshot.queueTotal)
+                .putInt(KEY_QUEUE_CURRENT, snapshot.queueCurrent)
                 .apply()
         }
 
@@ -91,6 +114,10 @@ internal data class MediaWidgetSnapshot(
                     isLiked = prefs.getBoolean(KEY_LIKED, false),
                     canLike = prefs.getBoolean(KEY_CAN_LIKE, false),
                     shuffleEnabled = prefs.getBoolean(KEY_SHUFFLE, false),
+                    queue = decodeQueue(prefs.getString(KEY_QUEUE, null)),
+                    queueStart = prefs.getInt(KEY_QUEUE_START, 0),
+                    queueTotal = prefs.getInt(KEY_QUEUE_TOTAL, 0),
+                    queueCurrent = prefs.getInt(KEY_QUEUE_CURRENT, -1),
                 )
             }
             return EMPTY
@@ -110,5 +137,71 @@ internal data class MediaWidgetSnapshot(
         private const val KEY_LIKED = "liked"
         private const val KEY_CAN_LIKE = "can_like"
         private const val KEY_SHUFFLE = "shuffle"
+        private const val KEY_QUEUE = "queue"
+        private const val KEY_QUEUE_START = "queue_start"
+        private const val KEY_QUEUE_TOTAL = "queue_total"
+        private const val KEY_QUEUE_CURRENT = "queue_current"
+
+        private const val JSON_TITLE = "t"
+        private const val JSON_ARTIST = "a"
+        private const val JSON_DURATION = "d"
+
+        /**
+         * The queue as a JSON array of `{t, a, d}` objects, or an empty string
+         * when there is none.
+         *
+         * JSON rather than a delimiter-joined string because a track title is
+         * arbitrary text: `A - B` or a title containing whatever separator was
+         * chosen would split into the wrong fields, and escaping it correctly
+         * is what JSON already is.
+         */
+        private fun encodeQueue(queue: List<MediaWidgetQueueItem>): String {
+            if (queue.isEmpty()) return ""
+            val rows = JSONArray()
+            for (item in queue) {
+                rows.put(
+                    JSONObject()
+                        .put(JSON_TITLE, item.title)
+                        .put(JSON_ARTIST, item.artist)
+                        .put(JSON_DURATION, item.durationText),
+                )
+            }
+            return rows.toString()
+        }
+
+        /** Never throws: a snapshot that cannot be read is an empty queue, not a crash. */
+        private fun decodeQueue(encoded: String?): List<MediaWidgetQueueItem> {
+            if (encoded.isNullOrEmpty()) return emptyList()
+            return runCatching {
+                val rows = JSONArray(encoded)
+                buildList(rows.length()) {
+                    for (index in 0 until rows.length()) {
+                        val row = rows.optJSONObject(index) ?: continue
+                        add(
+                            MediaWidgetQueueItem(
+                                title = row.optString(JSON_TITLE),
+                                artist = row.optString(JSON_ARTIST),
+                                durationText = row.optString(JSON_DURATION),
+                            ),
+                        )
+                    }
+                }
+            }.getOrDefault(emptyList())
+        }
     }
 }
+
+/**
+ * One row of the queue widget: the three things a list row shows.
+ *
+ * Deliberately not a [Song][com.music.bitchord.data.model.Song]: the widget
+ * never resolves, likes or plays one of these directly — tapping a row only
+ * names its index, and the service plays whatever is at that index — so
+ * carrying ids, artwork and source through SharedPreferences would be weight
+ * with no reader.
+ */
+internal data class MediaWidgetQueueItem(
+    val title: String,
+    val artist: String,
+    val durationText: String,
+)

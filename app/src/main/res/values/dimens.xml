@@ -37,4 +37,8 @@
     <dimen name="widget_pill_height">78dp</dimen>
     <dimen name="widget_pill_art">64dp</dimen>
     <dimen name="widget_button_pill">38dp</dimen>
+
+    <!-- The queue widget: its round cover in the now-playing card, and its transport. -->
+    <dimen name="widget_queue_art">48dp</dimen>
+    <dimen name="widget_button_queue">44dp</dimen>
 </resources>

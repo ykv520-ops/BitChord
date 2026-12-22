@@ -749,6 +749,23 @@
                 android:resource="@xml/widget_media_pill" />
         </receiver>
 
+        <!--
+          The queue widget: the track now playing over the list of what is next.
+          Its list is a collection, served by MediaWidgetQueueService below; see
+          MediaWidgetQueue.
+        -->
+        <receiver
+            android:name=".widget.MediaWidgetQueue"
+            android:exported="false"
+            android:label="@string/widget_queue_label">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_media_queue" />
+        </receiver>
+
         <!-- Quick Settings tile: play or pause the last queue. See PlaybackTile. -->
         <service
             android:name=".widget.PlaybackTile"
@@ -765,6 +782,17 @@
         <receiver
             android:name=".widget.MediaWidgetActions"
             android:exported="false" />
+
+        <!--
+          The queue widget's rows. Bound by the host to pull one row at a time,
+          which is why it is not exported and holds BIND_REMOTEVIEWS: nothing but
+          the widget host should ever reach it.
+        -->
+        <service
+            android:name=".widget.MediaWidgetQueueService"
+            android:exported="false"
+            android:permission="android.permission.BIND_REMOTEVIEWS" />
+
 
         <!--
           Hands the Replay poster to whichever app the user picks to send it
