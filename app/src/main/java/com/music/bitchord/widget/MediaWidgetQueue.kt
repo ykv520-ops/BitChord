@@ -8,6 +8,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.view.View
@@ -218,8 +219,12 @@ class MediaWidgetQueue : AppWidgetProvider() {
             )
 
             // Shuffle and Repeat are toggles, so both carry a filled disc behind
-            // the glyph when they are on, the way the player's own do. Repeat
-            // has three states, so it swaps its glyph too — off, all, one.
+            // the glyph when they are on, the way the player's own queue pills
+            // do, and the glyph goes dark against it. The disc is what says "on";
+            // the ink keeps it legible, and the pair is what tells Repeat's off
+            // and all states apart — they share a glyph, so before the disc was
+            // the only difference and the two looked the same. Repeat has three
+            // states, so it swaps its glyph too — off, all, one.
             views.setInt(
                 R.id.widget_shuffle,
                 "setBackgroundResource",
@@ -229,6 +234,7 @@ class MediaWidgetQueue : AppWidgetProvider() {
                     R.drawable.widget_transport_button
                 },
             )
+            views.setToggleInk(R.id.widget_shuffle, snapshot.shuffleEnabled)
             views.setContentDescription(
                 R.id.widget_shuffle,
                 context.getString(if (snapshot.shuffleEnabled) R.string.shuffle_on else R.string.shuffle_off),
@@ -241,15 +247,13 @@ class MediaWidgetQueue : AppWidgetProvider() {
                     R.drawable.ic_widget_repeat
                 },
             )
+            val repeatOn = snapshot.repeatMode != Player.REPEAT_MODE_OFF
             views.setInt(
                 R.id.widget_repeat,
                 "setBackgroundResource",
-                if (snapshot.repeatMode == Player.REPEAT_MODE_OFF) {
-                    R.drawable.widget_transport_button
-                } else {
-                    R.drawable.widget_toggle_on
-                },
+                if (repeatOn) R.drawable.widget_toggle_on else R.drawable.widget_transport_button,
             )
+            views.setToggleInk(R.id.widget_repeat, repeatOn)
             views.setContentDescription(
                 R.id.widget_repeat,
                 context.getString(
@@ -356,6 +360,19 @@ class MediaWidgetQueue : AppWidgetProvider() {
 
         private fun RemoteViews.setImageAlpha(viewId: Int, alpha: Int) =
             setInt(viewId, "setImageAlpha", alpha)
+
+        /**
+         * Colours a toggle glyph for its state: dark ink on the disc
+         * [R.drawable.widget_toggle_on] fills in when the toggle is on, the
+         * plain white glyph when it is off.
+         *
+         * Without the ink a white glyph would vanish into that white disc; and
+         * without both together a toggle that is on looks like one that is off,
+         * which is what made Repeat's off state pass for "all" and take a second
+         * tap to leave.
+         */
+        private fun RemoteViews.setToggleInk(viewId: Int, on: Boolean) =
+            setInt(viewId, "setColorFilter", if (on) Color.BLACK else Color.WHITE)
 
         /** Same intent as [MediaWidget]'s, and why it has no action is explained there. */
         private fun openPlayer(context: Context): PendingIntent {

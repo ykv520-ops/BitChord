@@ -1,15 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  A toggle button that is on — Shuffle in the pill widget. A soft disc behind the
-  glyph, the way the player's own Shuffle shows it; a white glyph on arbitrary
-  wallpaper has no colour to change to that is sure to read. Same ripple and
-  oval mask as widget_transport_button, so pressing it looks the same.
+  A toggle button that is on — Shuffle in both widgets, and Shuffle and Repeat in
+  the queue widget.
+
+  A solid disc behind the glyph, the way the player's own queue pills draw an
+  active toggle, with the glyph itself coloured dark against it (the widgets do
+  that with setColorFilter). A half-opaque white glyph on a faint wash is what
+  this used to be, and it read two ways wrong: the wash looked like a press
+  ripple left stuck on the button, and Repeat's off and all states came out as
+  the same picture, so the button seemed to need a second tap to leave all —
+  there was nothing to see on the first one.
+
+  The ripple is dark because the disc under it is light; the white ripple the
+  transport buttons use would be invisible here.
 -->
 <ripple xmlns:android="http://schemas.android.com/apk/res/android"
-    android:color="#40FFFFFF">
+    android:color="#33000000">
     <item>
         <shape android:shape="oval">
-            <solid android:color="#33FFFFFF" />
+            <solid android:color="#C2FFFFFF" />
         </shape>
     </item>
 </ripple>

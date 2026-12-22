@@ -7637,12 +7637,16 @@ class PlaybackService : MediaLibraryService() {
             (sessionPlayer as? StableSessionPlayer)?.current ?: sessionPlayer ?: exoPlayer
         // A window of the queue, so the snapshot stays a readable size however
         // long the queue is — a radio or a shuffled playlist runs to thousands.
-        // When it is cut, the window is placed to contain the playing item, so
-        // the widget can still mark it.
+        // The window opens on the playing item, not at the head of the queue,
+        // because the widget draws it as an up-next list: the playing row is
+        // the first one and stays there as tracks advance, rather than sliding
+        // down out of view and leaving the listener to scroll after it. The
+        // host reloads the list from the top whenever the data moves, so where
+        // this window opens is where the list starts.
         val queueTotal = exoPlayer.mediaItemCount
         val queueCurrent = exoPlayer.currentMediaItemIndex
         val queueStart = if (queueTotal <= MAX_WIDGET_QUEUE) {
-            0
+            queueCurrent.coerceAtLeast(0)
         } else {
             queueCurrent.coerceIn(0, queueTotal - MAX_WIDGET_QUEUE)
         }

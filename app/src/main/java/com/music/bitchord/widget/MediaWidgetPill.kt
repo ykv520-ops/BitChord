@@ -9,6 +9,7 @@ import android.content.Intent
 import android.content.res.Configuration
 import android.os.Bundle
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.view.View
 import android.widget.RemoteViews
 import com.music.bitchord.MainActivity
@@ -187,11 +188,14 @@ class MediaWidgetPill : AppWidgetProvider() {
                 R.id.widget_like,
                 context.getString(if (snapshot.isLiked) R.string.remove_from_liked else R.string.like),
             )
+            // On carries a disc and dark ink, off neither; the pair is what makes
+            // the two states tell apart at a glance. See MediaWidgetQueue.
             views.setInt(
                 R.id.widget_shuffle,
                 "setBackgroundResource",
                 if (snapshot.shuffleEnabled) R.drawable.widget_toggle_on else R.drawable.widget_transport_button,
             )
+            views.setToggleInk(R.id.widget_shuffle, snapshot.shuffleEnabled)
             views.setContentDescription(
                 R.id.widget_shuffle,
                 context.getString(if (snapshot.shuffleEnabled) R.string.shuffle_on else R.string.shuffle_off),
@@ -228,6 +232,14 @@ class MediaWidgetPill : AppWidgetProvider() {
 
         private fun RemoteViews.setImageAlpha(viewId: Int, alpha: Int) =
             setInt(viewId, "setImageAlpha", alpha)
+
+        /**
+         * Colours a toggle glyph for its state: dark ink on the disc
+         * [R.drawable.widget_toggle_on] fills in when the toggle is on, the
+         * plain white glyph when it is off. See [MediaWidgetQueue].
+         */
+        private fun RemoteViews.setToggleInk(viewId: Int, on: Boolean) =
+            setInt(viewId, "setColorFilter", if (on) Color.BLACK else Color.WHITE)
 
         /** Same intent as [MediaWidget]'s, and why it has no action is explained there. */
         private fun openPlayer(context: Context): PendingIntent {
