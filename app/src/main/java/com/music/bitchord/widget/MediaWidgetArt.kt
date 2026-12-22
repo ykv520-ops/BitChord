@@ -834,7 +834,10 @@ internal object MediaWidgetArt {
      * type over the lower half of it, where the capsule has one line.
      */
     private const val CARD_SCRIM_TOP = 0x4D000000
-    private const val CARD_SCRIM_BOTTOM = 0x8F000000
+
+    // A `val`, not a `const`: the literal is past Int.MAX_VALUE, so Kotlin reads
+    // it as a Long and it has to be cut down rather than written out as one.
+    private val CARD_SCRIM_BOTTOM = 0x8F000000.toInt()
 
     /** How far above the band the scrim starts, in bands. */
     private const val SCRIM_SCALE = 1.2f

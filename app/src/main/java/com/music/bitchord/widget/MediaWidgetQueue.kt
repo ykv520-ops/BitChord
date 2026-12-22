@@ -137,7 +137,10 @@ class MediaWidgetQueue : AppWidgetProvider() {
                 } ?: continue
                 val (art, card) = drawn
                 lastArt = art
-                lastCard[id] = card
+                // ConcurrentHashMap refuses null, so a card that has gone is
+                // removed rather than stored — which is what makes the next
+                // push fall back to the layout's flat panel.
+                if (card != null) lastCard[id] = card else lastCard.remove(id)
                 manager.push(id, views(context, snapshot, id, art, card))
             }
         }
