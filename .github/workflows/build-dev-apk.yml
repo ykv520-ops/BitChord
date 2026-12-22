@@ -35,11 +35,17 @@ jobs:
 
       # Google's Android OAuth pins the dev app by package + this certificate's
       # SHA-1, so the fingerprint the release notes quote has to be the one that
-      # actually signed the bytes, not the one baked into the keystore.
+      # actually signed the bytes, not the one baked into the keystore. Printed
+      # best-effort: a missing apksigner must not cost the artifact.
       - name: Print signing certificate
+        continue-on-error: true
         run: |
-          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
-          "$APKSIGNER" verify --print-certs app/build/outputs/apk/dev/debug/*.apk
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          APKSIGNER=$(find "$SDK/build-tools" -name apksigner 2>/dev/null | sort -V | tail -1)
+          echo "apksigner: ${APKSIGNER:-<not found>}"
+          if [ -n "$APKSIGNER" ]; then
+            "$APKSIGNER" verify --print-certs app/build/outputs/apk/dev/debug/*.apk
+          fi
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
