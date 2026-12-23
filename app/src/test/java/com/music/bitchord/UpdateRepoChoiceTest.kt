@@ -62,4 +62,32 @@ class UpdateRepoChoiceTest {
     fun `neither repo answering offers nothing`() {
         assertNull(AppUpdateChecker.newest(listOf(null, null)))
     }
+
+    @Test
+    fun `release repos are parsed from comma-separated BuildConfig`() {
+        assertEquals(
+            listOf("TeamBitChord/BitChord", "kushagrasinghx/BitChord"),
+            AppUpdateChecker.parseReleaseRepos(" TeamBitChord/BitChord , , kushagrasinghx/BitChord "),
+        )
+        assertEquals(
+            listOf("ykv520-ops/BitChord"),
+            AppUpdateChecker.parseReleaseRepos("ykv520-ops/BitChord"),
+        )
+    }
+
+    @Test
+    fun `four-part dev build numbers compare numerically`() {
+        assertEquals(
+            "1.11.1.1",
+            AppUpdateChecker.newest(listOf(candidate("1.11.1", "ykv520-ops/BitChord"), candidate("1.11.1.1", "ykv520-ops/BitChord")))?.version,
+        )
+        assertEquals(
+            "1.11.1.10",
+            AppUpdateChecker.newest(listOf(candidate("1.11.1.9", "ykv520-ops/BitChord"), candidate("1.11.1.10", "ykv520-ops/BitChord")))?.version,
+        )
+        assertEquals(
+            "1.11.2.1",
+            AppUpdateChecker.newest(listOf(candidate("1.11.1.99", "ykv520-ops/BitChord"), candidate("1.11.2.1", "ykv520-ops/BitChord")))?.version,
+        )
+    }
 }

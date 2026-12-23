@@ -70,7 +70,12 @@ if (addonAuthServer.isEmpty()) {
 }
 
 // See the root build.gradle.kts: one version for the phone and its watch app.
+val baseVersionName = rootProject.extra["bitchordVersionName"] as String
 val betaSuffix = rootProject.extra["bitchordBetaSuffix"] as String
+// Monotonic build number passed by CI (-Pbitchord.devBuild=N) so each published
+// dev APK gets a strictly newer 4-part versionName and versionCode.
+val devBuildNumber: Int? = providers.gradleProperty("bitchord.devBuild")
+    .orNull?.trim()?.toIntOrNull()?.takeIf { it > 0 }
 
 android {
     namespace = "com.music.bitchord"
@@ -92,7 +97,7 @@ android {
         minSdk = 26
         targetSdk = 36
         versionCode = rootProject.extra["bitchordVersionCode"] as Int
-        versionName = rootProject.extra["bitchordVersionName"] as String
+        versionName = baseVersionName
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -146,10 +151,20 @@ android {
             dimension = "env"
             applicationId = "com.dev.bitchord"
             resValue("string", "app_name", "BitChord Dev")
+            buildConfigField("String", "UPDATE_RELEASE_REPOS", "\"ykv520-ops/BitChord\"")
+            if (devBuildNumber != null) {
+                versionName = "$baseVersionName.$devBuildNumber"
+                versionCode = 1_000_000 + devBuildNumber
+            }
         }
         create("prod") {
             dimension = "env"
             // Matches defaultConfig — this is the package already shipped/installed.
+            buildConfigField(
+                "String",
+                "UPDATE_RELEASE_REPOS",
+                "\"TeamBitChord/BitChord,kushagrasinghx/BitChord\"",
+            )
         }
     }
 

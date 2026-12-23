@@ -83,4 +83,26 @@ class UpdateAssetSelectionTest {
     fun `TV has nothing to offer when no release has a TV APK`() {
         assertNull(AppUpdateChecker.findTvUpdate(releases(listOf("BitChord-v1.12.apk")), emptyList(), "BitChordTV-"))
     }
+
+    @Test
+    fun `four-part dev APK names match the phone prefix and ABI split`() {
+        val devRelease = Json.parseToJsonElement(
+            """
+            {"assets":[
+              {"name":"BitChord-1.11.1.2.apk","browser_download_url":"https://x/dev-universal","state":"uploaded"},
+              {"name":"BitChord-1.11.1.2_arm64-v8a.apk","browser_download_url":"https://x/dev-arm64","state":"uploaded"},
+              {"name":"BitChord-1.11.1.2_armeabi-v7a.apk","browser_download_url":"https://x/dev-arm","state":"uploaded"},
+              {"name":"BitChord-1.11.1.2_x86_64.apk","browser_download_url":"https://x/dev-x86","state":"uploaded"}
+            ]}
+            """.trimIndent(),
+        ).jsonObject
+        assertEquals(
+            "BitChord-1.11.1.2_arm64-v8a.apk",
+            AppUpdateChecker.selectUpdateApk(devRelease, listOf("arm64-v8a"), "BitChord-")?.name,
+        )
+        assertEquals(
+            "BitChord-1.11.1.2.apk",
+            AppUpdateChecker.selectUpdateApk(devRelease, listOf("riscv64"), "BitChord-")?.name,
+        )
+    }
 }

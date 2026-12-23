@@ -79,13 +79,19 @@ object AppUpdateChecker {
     private var activeCall: Call? = null
 
     /**
-     * Where releases are published. The repo is moving to the TeamBitChord
-     * organization, from v1.12 on; until the move, the new repo doesn't exist
-     * and answers 404, and the old one still has the releases. GitHub sends a
-     * transferred repo's old address on to its new one, so after the move both
-     * may answer with the same releases. Either way the newest version wins.
+     * Where releases are published, configured per flavor via
+     * [BuildConfig.UPDATE_RELEASE_REPOS] (comma-separated). Official prod/TV
+     * builds check TeamBitChord and kushagrasinghx (moving from v1.12 on; until
+     * the move the new repo answers 404, and after it both may answer with the
+     * same releases). The dev flavor points at its own fork so it never gets
+     * offered an incompatible prod APK. Either way the newest version wins.
      */
-    private val RELEASE_REPOS = listOf("TeamBitChord/BitChord", "kushagrasinghx/BitChord")
+    internal fun parseReleaseRepos(raw: String): List<String> =
+        raw.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+
+    private val RELEASE_REPOS: List<String> by lazy {
+        parseReleaseRepos(BuildConfig.UPDATE_RELEASE_REPOS)
+    }
 
     private fun releasesUrl(repo: String) = "https://api.github.com/repos/$repo/releases"
     private fun latestReleaseUrl(repo: String) = "${releasesUrl(repo)}/latest"
