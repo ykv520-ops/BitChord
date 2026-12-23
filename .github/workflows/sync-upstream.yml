@@ -47,6 +47,7 @@ jobs:
           else
             echo "should_build=false" >> "$GITHUB_OUTPUT"
           fi
+          git remote remove upstream || true
 
       - name: Set up JDK 17
         if: steps.sync.outputs.should_build == 'true'
@@ -110,16 +111,17 @@ jobs:
         if: steps.sync.outputs.should_build == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
         run: |
           TAG="${{ steps.ver.outputs.tag }}"
           VER="${{ steps.ver.outputs.ver }}"
           SHA="${{ steps.ver.outputs.sha }}"
           NOTES=$(printf 'Automated dev build `%s` from `build-dev-apk` (`%s`, run #%s).\n\n- Package: `com.dev.bitchord` (installs alongside the official app)\n- Fixed signing key: updates install in place with data preserved.' "$VER" "$SHA" "${{ github.run_number }}")
 
-          if gh release view "$TAG" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/*.apk --clobber
+          if gh release view "$TAG" -R "$REPO" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/*.apk -R "$REPO" --clobber
           else
-            gh release create "$TAG" dist/*.apk \
+            gh release create "$TAG" dist/*.apk -R "$REPO" \
               --target "$SHA" \
               --title "BitChord Dev ${TAG}" \
               --notes "$NOTES"
