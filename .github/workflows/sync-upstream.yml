@@ -1,0 +1,126 @@
+name: Sync upstream and release dev APK
+
+on:
+  schedule:
+    # Daily at 04:00 UTC (12:00 Asia/Taipei)
+    - cron: '0 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout build-dev-apk
+        uses: actions/checkout@v4
+        with:
+          ref: build-dev-apk
+          fetch-depth: 0
+
+      - name: Sync upstream main into build-dev-apk
+        id: sync
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add upstream https://github.com/kushagrasinghx/BitChord.git
+          git fetch upstream main
+
+          if git merge-base --is-ancestor upstream/main HEAD; then
+            echo "Already up to date with upstream/main."
+            echo "merged=false" >> "$GITHUB_OUTPUT"
+            MERGED=false
+          else
+            if ! git merge --no-edit upstream/main; then
+              git merge --abort || true
+              echo "::error::Merge conflict while syncing upstream/main into build-dev-apk. Resolve manually."
+              exit 1
+            fi
+            git push origin HEAD:build-dev-apk
+            echo "merged=true" >> "$GITHUB_OUTPUT"
+            MERGED=true
+          fi
+
+          if [ "$MERGED" = "true" ] || [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            echo "should_build=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "should_build=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set up JDK 17
+        if: steps.sync.outputs.should_build == 'true'
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: gradle
+
+      - name: Compute version
+        if: steps.sync.outputs.should_build == 'true'
+        id: ver
+        run: |
+          BASE=$(sed -n 's/.*extra\["bitchordVersionName"\] = "\([^"]*\)".*/\1/p' build.gradle.kts | head -n1)
+          if [ -z "$BASE" ]; then
+            echo "::error::Could not read bitchordVersionName from build.gradle.kts"
+            exit 1
+          fi
+          DEV_BUILD="${{ github.run_number }}"
+          VER="${BASE}.${DEV_BUILD}"
+          TAG="v${VER}"
+          SHA=$(git rev-parse HEAD)
+          echo "base=$BASE" >> "$GITHUB_OUTPUT"
+          echo "dev_build=$DEV_BUILD" >> "$GITHUB_OUTPUT"
+          echo "ver=$VER" >> "$GITHUB_OUTPUT"
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "Building BitChord Dev $TAG ($SHA)"
+
+      - name: Grant execute permission for gradlew
+        if: steps.sync.outputs.should_build == 'true'
+        run: chmod +x gradlew
+
+      - name: Build dev debug APK
+        if: steps.sync.outputs.should_build == 'true'
+        run: ./gradlew assembleDevDebug -Pbitchord.devBuild="${{ steps.ver.outputs.dev_build }}" -Pbitchord.bundleWear=false --stacktrace
+
+      - name: Rename APKs for in-app updater
+        if: steps.sync.outputs.should_build == 'true'
+        run: |
+          VER="${{ steps.ver.outputs.ver }}"
+          SRC="app/build/outputs/apk/dev/debug"
+          mkdir -p dist
+          cp "${SRC}/app-dev-universal-debug.apk"   "dist/BitChord-${VER}.apk"
+          cp "${SRC}/app-dev-arm64-v8a-debug.apk"   "dist/BitChord-${VER}_arm64-v8a.apk"
+          cp "${SRC}/app-dev-armeabi-v7a-debug.apk" "dist/BitChord-${VER}_armeabi-v7a.apk"
+          cp "${SRC}/app-dev-x86_64-debug.apk"      "dist/BitChord-${VER}_x86_64.apk"
+          ls -la dist
+
+      - name: Print signing certificate
+        if: steps.sync.outputs.should_build == 'true'
+        continue-on-error: true
+        run: |
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          APKSIGNER=$(find "$SDK/build-tools" -name apksigner 2>/dev/null | sort -V | tail -1)
+          if [ -n "$APKSIGNER" ]; then
+            "$APKSIGNER" verify --print-certs dist/BitChord-*.apk
+          fi
+
+      - name: Publish GitHub Release
+        if: steps.sync.outputs.should_build == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="${{ steps.ver.outputs.tag }}"
+          VER="${{ steps.ver.outputs.ver }}"
+          SHA="${{ steps.ver.outputs.sha }}"
+          NOTES=$(printf 'Automated dev build `%s` from `build-dev-apk` (`%s`, run #%s).\n\n- Package: `com.dev.bitchord` (installs alongside the official app)\n- Fixed signing key: updates install in place with data preserved.' "$VER" "$SHA" "${{ github.run_number }}")
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/*.apk --clobber
+          else
+            gh release create "$TAG" dist/*.apk \
+              --target "$SHA" \
+              --title "BitChord Dev ${TAG}" \
+              --notes "$NOTES"
+          fi
