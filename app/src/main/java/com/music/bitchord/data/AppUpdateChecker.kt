@@ -32,9 +32,8 @@ import java.security.MessageDigest
 /**
  * BitChord ships as a sideloaded APK off GitHub Releases rather than through
  * a store, so there's nothing to push an update notice on its own — this
- * polls the releases once per launch and compares them against the running
- * build. It asks every repo in [RELEASE_REPOS] and takes the newest version
- * any of them has, so a move of the repo doesn't strand installed apps. The phone app goes by the latest release's tag; the TV app,
+ * polls the releases of [RELEASE_REPOS] once per launch and compares them
+ * against the running build. The phone app goes by the latest release's tag; the TV app,
  * which not every release ships, goes by the newest TV APK (see [findTvUpdate]).
  *
  * The update itself is also handled here: the release's `.apk` asset is
