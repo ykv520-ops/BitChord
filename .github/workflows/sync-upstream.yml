@@ -67,7 +67,9 @@ jobs:
             exit 1
           fi
           DEV_BUILD="${{ github.run_number }}"
-          VER="${BASE}.${DEV_BUILD}"
+          # Match the official upstream versionName/tag directly while keeping
+          # versionCode monotonic via -Pbitchord.devBuild for in-place upgrades.
+          VER="${BASE}"
           TAG="v${VER}"
           SHA=$(git rev-parse HEAD)
           echo "base=$BASE" >> "$GITHUB_OUTPUT"
@@ -75,7 +77,7 @@ jobs:
           echo "ver=$VER" >> "$GITHUB_OUTPUT"
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "sha=$SHA" >> "$GITHUB_OUTPUT"
-          echo "Building BitChord Dev $TAG ($SHA)"
+          echo "Building BitChord Dev $TAG (devBuild #$DEV_BUILD, $SHA)"
 
       - name: Grant execute permission for gradlew
         if: steps.sync.outputs.should_build == 'true'
@@ -104,7 +106,7 @@ jobs:
           SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           APKSIGNER=$(find "$SDK/build-tools" -name apksigner 2>/dev/null | sort -V | tail -1)
           if [ -n "$APKSIGNER" ]; then
-            "$APKSIGNER" verify --print-certs dist/BitChord-*.apk
+            "$APKSIGNER" verify --print-certs "dist/BitChord-${{ steps.ver.outputs.ver }}_arm64-v8a.apk"
           fi
 
       - name: Publish GitHub Release
@@ -115,11 +117,14 @@ jobs:
         run: |
           TAG="${{ steps.ver.outputs.tag }}"
           VER="${{ steps.ver.outputs.ver }}"
+          DEV_BUILD="${{ steps.ver.outputs.dev_build }}"
+          VER_CODE=$((1000000 + DEV_BUILD))
           SHA="${{ steps.ver.outputs.sha }}"
-          NOTES=$(printf 'Automated dev build `%s` from `build-dev-apk` (`%s`, run #%s).\n\n- Package: `com.dev.bitchord` (installs alongside the official app)\n- Fixed signing key: updates install in place with data preserved.' "$VER" "$SHA" "${{ github.run_number }}")
+          NOTES=$(printf 'Automated dev build matching official `%s` from `build-dev-apk` (`%s`, run #%s, versionCode `%s`).\n\n- Package: `com.dev.bitchord` (installs alongside the official app)\n- Fixed signing key: updates install in place with data preserved.' "$TAG" "$SHA" "$DEV_BUILD" "$VER_CODE")
 
           if gh release view "$TAG" -R "$REPO" >/dev/null 2>&1; then
             gh release upload "$TAG" dist/*.apk -R "$REPO" --clobber
+            gh release edit "$TAG" -R "$REPO" --title "BitChord Dev ${TAG}" --notes "$NOTES"
           else
             gh release create "$TAG" dist/*.apk -R "$REPO" \
               --target "$SHA" \
