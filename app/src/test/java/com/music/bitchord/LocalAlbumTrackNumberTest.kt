@@ -12,8 +12,21 @@ import org.junit.Test
 
 class LocalAlbumTrackNumberTest {
 
-    private fun song(id: String, title: String, album: String? = "Album", track: Int? = null) =
-        Song(videoId = id, title = title, artist = "Artist", thumbnailUrl = null, albumName = album, trackNumber = track)
+    private fun song(
+        id: String,
+        title: String,
+        album: String? = "Album",
+        track: Int? = null,
+        disc: Int? = null,
+    ) = Song(
+        videoId = id,
+        title = title,
+        artist = "Artist",
+        thumbnailUrl = null,
+        albumName = album,
+        trackNumber = track,
+        discNumber = disc,
+    )
 
     @Test
     fun mediaStore_unpacksDiscPrefix() {
@@ -23,6 +36,11 @@ class LocalAlbumTrackNumberTest {
         assertNull(LocalMediaRepository.trackNumberFromMediaStore(0))
         assertNull(LocalMediaRepository.trackNumberFromMediaStore(-1))
         assertNull(LocalMediaRepository.trackNumberFromMediaStore(null))
+        assertNull(LocalMediaRepository.discNumberFromMediaStore(3))
+        assertEquals(1, LocalMediaRepository.discNumberFromMediaStore(1003))
+        assertEquals(2, LocalMediaRepository.discNumberFromMediaStore(2001))
+        assertNull(LocalMediaRepository.discNumberFromMediaStore(0))
+        assertNull(LocalMediaRepository.discNumberFromMediaStore(null))
     }
 
     @Test
@@ -33,6 +51,12 @@ class LocalAlbumTrackNumberTest {
         assertNull(LocalMediaRepository.trackNumberFromTag(null))
         assertNull(LocalMediaRepository.trackNumberFromTag("abc"))
         assertNull(LocalMediaRepository.trackNumberFromTag("0"))
+        assertEquals(1, LocalMediaRepository.discNumberFromTag("1"))
+        assertEquals(2, LocalMediaRepository.discNumberFromTag("2/2"))
+        assertEquals(1, LocalMediaRepository.discNumberFromTag(" 1 / 3 "))
+        assertNull(LocalMediaRepository.discNumberFromTag(null))
+        assertNull(LocalMediaRepository.discNumberFromTag("abc"))
+        assertNull(LocalMediaRepository.discNumberFromTag("0"))
     }
 
     @Test
@@ -44,6 +68,36 @@ class LocalAlbumTrackNumberTest {
             song("b", "B Song", track = 2),
         )
         assertEquals(listOf("a", "b", "c"), group.sortedForAlbum().map { it.videoId })
+    }
+
+    @Test
+    fun album_sortsByDiscBeforeTrackNumber() {
+        // Simulates merged 1, 1, 2, 2 order from two discs.
+        val group = listOf(
+            song("d1t1", "A", track = 1, disc = 1),
+            song("d2t1", "B", track = 1, disc = 2),
+            song("d1t2", "C", track = 2, disc = 1),
+            song("d2t2", "D", track = 2, disc = 2),
+        )
+        assertEquals(
+            listOf("d1t1", "d1t2", "d2t1", "d2t2"),
+            group.sortedForAlbum().map { it.videoId },
+        )
+    }
+
+    @Test
+    fun album_untaggedDiscOne_sortsBeforeDiscTwo_andUntaggedRowsSortLast() {
+        val group = listOf(
+            song("u", "A Untagged"),
+            song("d2t1", "B", track = 1, disc = 2),
+            song("d1t2", "C", track = 2),
+            song("d1t1", "D", track = 1),
+            song("d2t2", "E", track = 2, disc = 2),
+        )
+        assertEquals(
+            listOf("d1t1", "d1t2", "d2t1", "d2t2", "u"),
+            group.sortedForAlbum().map { it.videoId },
+        )
     }
 
     @Test

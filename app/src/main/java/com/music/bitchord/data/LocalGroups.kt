@@ -272,14 +272,32 @@ private fun List<Song>.sortedByTitle(): List<Song> =
     sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
 
 /**
- * Release order for one tag-derived album: by the file's own track number,
- * falling back to title only for rows whose tags say nothing. Untagged rows
- * sort after tagged ones rather than interleaving at the head.
+ * Sort key for a track's disc within an album: explicit [Song.discNumber] first,
+ * `1` for tracks that carry a [Song.trackNumber] without a disc tag (so Disc 1
+ * stays ahead of Disc 2 when only later discs are tagged), and [Int.MAX_VALUE]
+ * for completely untagged rows so they remain at the tail.
+ */
+internal fun Song.albumSortDisc(): Int =
+    discNumber ?: if (trackNumber != null) 1 else Int.MAX_VALUE
+
+/**
+ * Display disc number for a track inside a multi-disc album. Tracks with a
+ * [Song.trackNumber] but no explicit [Song.discNumber] belong to disc 1;
+ * completely untagged rows return null.
+ */
+internal fun Song.displayDiscNumber(): Int? =
+    discNumber ?: if (trackNumber != null) 1 else null
+
+/**
+ * Release order for one tag-derived album: by disc number, then the file's own
+ * track number, falling back to title only for rows whose tags say nothing.
+ * Untagged rows sort after tagged ones rather than interleaving at the head.
  */
 fun List<Song>.sortedForAlbum(): List<Song> {
-    if (none { it.trackNumber != null }) return this
+    if (none { it.trackNumber != null || it.discNumber != null }) return this
     return sortedWith(
-        compareBy<Song> { it.trackNumber ?: Int.MAX_VALUE }
+        compareBy<Song> { it.albumSortDisc() }
+            .thenBy { it.trackNumber ?: Int.MAX_VALUE }
             .thenBy(String.CASE_INSENSITIVE_ORDER) { it.title },
     )
 }

@@ -128,6 +128,8 @@ import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.Album
 import com.music.bitchord.data.LocalGroups
 import com.music.bitchord.data.OfflinePlaylists
+import com.music.bitchord.data.albumSortDisc
+import com.music.bitchord.data.displayDiscNumber
 import com.music.bitchord.data.matchesSearch
 import com.music.bitchord.data.sortedForLibrary
 import com.music.bitchord.data.useTrackTags
@@ -774,6 +776,9 @@ fun DetailScreen(
                     // already the largest thing on the page — Apple Music
                     // numbers those rows instead, and so does this.
                     val numbered = page.type == BrowseType.ALBUM
+                    val showDiscHeaders = numbered &&
+                        (songSort == SongSort.DEFAULT || songSort == SongSort.TRACK_NUMBER) &&
+                        matches.mapNotNull { it.value.displayDiscNumber() }.distinct().size > 1
                     val isCurrentRow = playingRowMatcher(matches.map { it.value }, currentSong)
                     if (matches.isEmpty() && state.data.isNotEmpty()) {
                         item(key = "no-matches") {
@@ -786,36 +791,75 @@ fun DetailScreen(
                     ) { position, entry ->
                         val song = entry.value
                         val isCurrent = isCurrentRow(song)
-                        SongRow(
-                            song = if (numbered) {
-                                song
-                            } else {
-                                song.copy(thumbnailUrl = song.thumbnailUrl ?: page.thumbnailUrl)
-                            },
-                            onClick = {
-                                onSongClick(queue, position)
-                            },
-                            onLongPress = { onSongLongPress(song) },
-                            onSwipeToQueue = { onSongSwipe(song) },
-                            rowBackground = Color.Transparent,
-                            // The track's place on the release, not its place in
-                            // what the filter — or a sort — left standing.
-                            trackNumber = originalTrackNumbers[song.videoId].takeIf { numbered },
-                            subtitleColor = palette.onBackgroundVariant,
-                            downloadedTint = downloadedTint,
-                            isCurrent = isCurrent,
-                            isPlaying = isCurrent && isPlaying,
-                            activeTint = palette.accent,
-                            searchPlayingStyle = true,
-                        )
-                        if (position < matches.lastIndex) {
-                            HorizontalDivider(
-                                modifier = Modifier.padding(
-                                    start = if (numbered) NUMBERED_ROW_DIVIDER_INSET else ROW_DIVIDER_INSET,
-                                ),
-                                thickness = 0.5.dp,
-                                color = palette.divider,
+                        val disc = if (showDiscHeaders) song.displayDiscNumber() else null
+                        val prevDisc = if (showDiscHeaders && position > 0) {
+                            matches[position - 1].value.displayDiscNumber()
+                        } else {
+                            null
+                        }
+                        val nextDisc = if (showDiscHeaders && position < matches.lastIndex) {
+                            matches[position + 1].value.displayDiscNumber()
+                        } else {
+                            disc
+                        }
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            if (disc != null && disc != prevDisc) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(
+                                            start = PAGE_GUTTER,
+                                            end = PAGE_GUTTER,
+                                            top = if (position == 0) 6.dp else 18.dp,
+                                            bottom = 4.dp,
+                                        ),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Album,
+                                        contentDescription = null,
+                                        tint = palette.onBackgroundVariant,
+                                        modifier = Modifier.size(15.dp),
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.disc_number, disc),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = palette.onBackgroundVariant,
+                                    )
+                                }
+                            }
+                            SongRow(
+                                song = if (numbered) {
+                                    song
+                                } else {
+                                    song.copy(thumbnailUrl = song.thumbnailUrl ?: page.thumbnailUrl)
+                                },
+                                onClick = {
+                                    onSongClick(queue, position)
+                                },
+                                onLongPress = { onSongLongPress(song) },
+                                onSwipeToQueue = { onSongSwipe(song) },
+                                rowBackground = Color.Transparent,
+                                // The track's place on the release, not its place in
+                                // what the filter — or a sort — left standing.
+                                trackNumber = originalTrackNumbers[song.videoId].takeIf { numbered },
+                                subtitleColor = palette.onBackgroundVariant,
+                                downloadedTint = downloadedTint,
+                                isCurrent = isCurrent,
+                                isPlaying = isCurrent && isPlaying,
+                                activeTint = palette.accent,
+                                searchPlayingStyle = true,
                             )
+                            if (position < matches.lastIndex && nextDisc == disc) {
+                                HorizontalDivider(
+                                    modifier = Modifier.padding(
+                                        start = if (numbered) NUMBERED_ROW_DIVIDER_INSET else ROW_DIVIDER_INSET,
+                                    ),
+                                    thickness = 0.5.dp,
+                                    color = palette.divider,
+                                )
+                            }
                         }
                     }
                 }
@@ -1295,12 +1339,13 @@ internal fun List<Song>.sortedForDetail(sort: SongSort): List<Song> = when (sort
     // Untagged rows go after the tagged ones, in the order they already had,
     // rather than interleaving at the head; a page with no tags at all is
     // left exactly as it came.
-    SongSort.TRACK_NUMBER -> if (none { it.trackNumber != null }) {
+    SongSort.TRACK_NUMBER -> if (none { it.trackNumber != null || it.discNumber != null }) {
         this
     } else {
         withIndex()
             .sortedWith(
-                compareBy<IndexedValue<Song>> { (_, song) -> song.trackNumber ?: Int.MAX_VALUE }
+                compareBy<IndexedValue<Song>> { (_, song) -> song.albumSortDisc() }
+                    .thenBy { (_, song) -> song.trackNumber ?: Int.MAX_VALUE }
                     .thenBy { (position, _) -> position },
             )
             .map { it.value }

@@ -6007,7 +6007,7 @@ private fun BitChordApp(
                 // has anything to sort by track number.
                 offerTrackNumber = (detail?.songs as? UiState.Success)?.data
                     .orEmpty()
-                    .any { it.trackNumber != null },
+                    .any { it.trackNumber != null || it.discNumber != null },
                 onSelect = { option ->
                     detail?.browseId?.let { AppSettings.setDetailSongSort(it, option) }
                     songSortMenuOpen = false

@@ -154,6 +154,12 @@ data class Song(
      * non-history rows (e.g. search results, library).
      */
     val feedbackToken: String? = null,
+    /**
+     * Disc number within a multi-disc album, from the file's own tags
+     * (`DISC_NUMBER` or the thousands prefix of `TRACK` in MediaStore, or
+     * `METADATA_KEY_DISC_NUMBER` via retriever). Null when the tags don't say.
+     */
+    val discNumber: Int? = null,
 ) {
     /** Legacy derived property: true if and only if [queueTier] is [QueueTier.AUTOPLAY]. */
     val fromAutoplay: Boolean get() = queueTier == QueueTier.AUTOPLAY

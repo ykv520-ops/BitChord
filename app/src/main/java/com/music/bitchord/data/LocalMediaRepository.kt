@@ -269,18 +269,21 @@ object LocalMediaRepository {
         extraLocalMusic?.invoke(context, songs) ?: songs
     }
 
-    private val AUDIO_PROJECTION = arrayOf(
-        MediaStore.Audio.Media._ID,
-        MediaStore.Audio.Media.DISPLAY_NAME,
-        MediaStore.Audio.Media.TITLE,
-        MediaStore.Audio.Media.ARTIST,
-        MediaStore.Audio.Media.ALBUM,
-        MediaStore.Audio.Media.DURATION,
-        MediaStore.Audio.Media.DATA,
-        MediaStore.Audio.Media.DATE_ADDED,
-        MediaStore.Audio.Media.DATE_MODIFIED,
-        MediaStore.Audio.Media.TRACK,
-    )
+    private val AUDIO_PROJECTION = buildList {
+        add(MediaStore.Audio.Media._ID)
+        add(MediaStore.Audio.Media.DISPLAY_NAME)
+        add(MediaStore.Audio.Media.TITLE)
+        add(MediaStore.Audio.Media.ARTIST)
+        add(MediaStore.Audio.Media.ALBUM)
+        add(MediaStore.Audio.Media.DURATION)
+        add(MediaStore.Audio.Media.DATA)
+        add(MediaStore.Audio.Media.DATE_ADDED)
+        add(MediaStore.Audio.Media.DATE_MODIFIED)
+        add(MediaStore.Audio.Media.TRACK)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            add(MediaStore.Audio.Media.DISC_NUMBER)
+        }
+    }.toTypedArray()
 
     /**
      * Where [AUDIO_PROJECTION]'s columns landed in one cursor, looked up once
@@ -300,6 +303,11 @@ object LocalMediaRepository {
         val dateAdded = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_ADDED)
         val dateModified = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATE_MODIFIED)
         val track = cursor.getColumnIndex(MediaStore.Audio.Media.TRACK)
+        val disc = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            cursor.getColumnIndex(MediaStore.Audio.Media.DISC_NUMBER)
+        } else {
+            -1
+        }
 
         fun song(cursor: Cursor, videoIdByUri: Map<String, String>): Song {
             val rowId = cursor.getLong(id)
@@ -309,11 +317,10 @@ object LocalMediaRepository {
             val songTitle = cursor.getString(title).cleanTag()?.removeAudioExtension()
                 ?: name.substringBeforeLast('.').takeIf { it.isNotBlank() }
                 ?: "Track $rowId"
-            val trackNumber = if (track >= 0 && !cursor.isNull(track)) {
-                trackNumberFromMediaStore(cursor.getInt(track))
-            } else {
-                null
-            }
+            val rawTrack = if (track >= 0 && !cursor.isNull(track)) cursor.getInt(track) else null
+            val trackNumber = trackNumberFromMediaStore(rawTrack)
+            val discTag = if (disc >= 0 && !cursor.isNull(disc)) cursor.getString(disc) else null
+            val discNumber = discNumberFromTag(discTag) ?: discNumberFromMediaStore(rawTrack)
             return Song(
                 videoId = videoIdByUri[contentUri] ?: contentUri,
                 title = songTitle,
@@ -326,6 +333,7 @@ object LocalMediaRepository {
                 localDateAddedSeconds = cursor.getLong(dateAdded),
                 localDateModifiedSeconds = cursor.getLong(dateModified),
                 trackNumber = trackNumber,
+                discNumber = discNumber,
             )
         }
     }
@@ -559,6 +567,7 @@ object LocalMediaRepository {
         var albumName: String? = null
         var durationText: String? = null
         var trackNumber: Int? = null
+        var discNumber: Int? = null
         var embeddedArt: String? = null
 
         runCatching {
@@ -570,12 +579,14 @@ object LocalMediaRepository {
                 val metaAlbum = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ALBUM)
                 val metaDur = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull()
                 val metaTrack = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_CD_TRACK_NUMBER)
+                val metaDisc = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DISC_NUMBER)
 
                 if (!metaTitle.isNullOrBlank()) title = metaTitle
                 if (!metaArtist.isNullOrBlank()) artist = metaArtist
                 albumName = metaAlbum.cleanTag()
                 if (metaDur != null && metaDur > 0) durationText = formatDuration(metaDur)
                 trackNumber = trackNumberFromTag(metaTrack)
+                discNumber = discNumberFromTag(metaDisc)
                 // The cover is in the file; nothing else will say so for a file
                 // MediaStore doesn't index. Media3 reads it for the notification,
                 // and only this makes the player show it too (#1352).
@@ -598,6 +609,7 @@ object LocalMediaRepository {
             localDateAddedSeconds = scanned?.dateAddedSeconds,
             localDateModifiedSeconds = scanned?.dateModifiedSeconds,
             trackNumber = trackNumber,
+            discNumber = discNumber,
         )
     }
 
@@ -610,6 +622,15 @@ object LocalMediaRepository {
         if (raw == null || raw <= 0) return null
         val track = if (raw >= 1000) raw % 1000 else raw
         return track.takeIf { it in 1..999 }
+    }
+
+    /**
+     * Unpacks the disc prefix (`raw / 1000`) from MediaStore's `TRACK` int,
+     * e.g. 2001 -> 2. Null when no disc prefix is packed.
+     */
+    internal fun discNumberFromMediaStore(raw: Int?): Int? {
+        if (raw == null || raw < 1000) return null
+        return (raw / 1000).takeIf { it in 1..999 }
     }
 
     /**
@@ -640,6 +661,12 @@ object LocalMediaRepository {
         val head = raw?.substringBefore('/')?.trim() ?: return null
         return head.toIntOrNull()?.takeIf { it in 1..999 }
     }
+
+    /**
+     * `DISC_NUMBER` arrives as `"1"` or `"1/2"`. Takes the head; null when it
+     * isn't a positive disc number.
+     */
+    internal fun discNumberFromTag(raw: String?): Int? = trackNumberFromTag(raw)
 
     private fun formatDuration(ms: Long): String {
         val totalSecs = ms / 1000
